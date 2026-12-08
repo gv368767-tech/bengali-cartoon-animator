@@ -35,7 +35,7 @@ export default function HandDrawScreen({ onBack }: { onBack: () => void }) {
   }, [playing, plan, st.seconds]);
   const restart = () => { clock.current.t = 0; setT(0); setPlaying(true); };
 
-  const analyze = (im: DrawImage, d: number) => { const e = extractStrokes(im.rgba, im.rw, im.rh, { maxSide: 360, detail: d }); if (e.strokes.length < 3) throw new Error("ছবিতে আঁকার মতো যথেষ্ট রেখা পাওয়া যায়নি। স্পষ্ট ছবি দিন।"); setEx(e); };
+  const analyze = (im: DrawImage, d: number) => { const e = extractStrokes(im.rgba, im.rw, im.rh, { maxSide: 420, detail: d }); if (e.strokes.length < 3) throw new Error("ছবিতে আঁকার মতো যথেষ্ট রেখা পাওয়া যায়নি। স্পষ্ট ছবি দিন।"); setEx(e); };
   const pick = async () => {
     const r = await DocumentPicker.getDocumentAsync({ type: ["image/png", "image/jpeg", "image/jpg"], copyToCacheDirectory: true });
     if (r.canceled || !r.assets?.[0]) return;
@@ -72,7 +72,7 @@ export default function HandDrawScreen({ onBack }: { onBack: () => void }) {
             <TouchableOpacity onPress={restart} style={[s.btn, { marginLeft: 8, backgroundColor: C.panel2 }]}><Text style={{ color: C.text, fontWeight: "700" }}>⏮ শুরু থেকে</Text></TouchableOpacity>
             <Text style={{ color: C.dim, alignSelf: "center", marginLeft: 12 }}>{t.toFixed(1)} / {st.seconds}s</Text>
           </View>
-          <Text style={{ color: C.dim, marginTop: 6, fontSize: 12 }}>অ্যাপ ছবি থেকে {plan.strokes.length}টি রেখা বের করেছে (আগে {Math.min(plan.strokes.length, ex!.outlineCount)}টি বাইরের আউটলাইন, পরে ভেতরের ডিটেইলস)। আঁকা শেষে মূল রঙিন ছবি ফুটে ওঠে।</Text>
+          <Text style={{ color: C.dim, marginTop: 6, fontSize: 12 }}>অ্যাপ ছবি থেকে {plan.strokes.length}টি রেখা বের করেছে (আগে {Math.min(plan.strokes.length, ex!.outlineCount)}টি বাইরের আউটলাইন, পরে ভেতরের ডিটেইলস)। আগে রেখা আঁকা হয়, তারপর কলম সারি ধরে মূল ছবির রঙ ভরে, শেষে পুরো ছবি অপরিবর্তিত দেখা যায়।</Text>
         </> : <Text style={{ color: C.dim, marginTop: 10 }}>একটি ছবি বাছুন — ঠাকুর, মানুষ বা কার্টুন যেকোনো ছবি। সাদা/পরিষ্কার ব্যাকগ্রাউন্ডের ছবিতে সবচেয়ে ভালো হয়।</Text>}
 
         <Text style={s.h}>মোড</Text>

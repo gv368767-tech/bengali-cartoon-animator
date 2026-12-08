@@ -114,22 +114,50 @@ export function rdp(pts: Pt[], eps: number): Pt[] {
 }
 export const strokeLen = (s: Pt[]) => { let l = 0; for (let i = 1; i < s.length; i++) l += Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]); return l; };
 
+function gradXY(src: Float32Array, w: number, h: number) {
+  const gx = new Float32Array(w * h), gy = new Float32Array(w * h), mag = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    const a = -src[i - w - 1] - 2 * src[i - 1] - src[i + w - 1] + src[i - w + 1] + 2 * src[i + 1] + src[i + w + 1];
+    const b = -src[i - w - 1] - 2 * src[i - w] - src[i - w + 1] + src[i + w - 1] + 2 * src[i + w] + src[i + w + 1];
+    gx[i] = a / 4; gy[i] = b / 4; mag[i] = Math.hypot(a, b) / 4;
+  }
+  return { gx, gy, mag };
+}
+/** Canny-ধাঁচ: ধারের দিকে সরু করা (NMS) + দুই-স্তরের হিস্টেরেসিস — রঙিন/আঁকা ছবিতেও জট কমায় */
+function cannyMask(gray: Float32Array, w: number, h: number, hiP: number, loK: number, floor: number): Uint8Array {
+  const { gx, gy, mag } = gradXY(gray, w, h), nms = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, m = mag[i]; if (m < 1) continue;
+    const ax = Math.abs(gx[i]), ay = Math.abs(gy[i]); let n1: number, n2: number;
+    if (ay <= ax * 0.4142) { n1 = mag[i - 1]; n2 = mag[i + 1]; }
+    else if (ay >= ax * 2.4142) { n1 = mag[i - w]; n2 = mag[i + w]; }
+    else if (gx[i] * gy[i] > 0) { n1 = mag[i - w - 1]; n2 = mag[i + w + 1]; } else { n1 = mag[i - w + 1]; n2 = mag[i + w - 1]; }
+    if (m >= n1 && m >= n2) nms[i] = m;
+  }
+  const vals = Array.from(nms).filter((v) => v > 0).sort((a, b) => a - b);
+  const hi = Math.max(floor, vals.length ? vals[Math.min(vals.length - 1, Math.floor(vals.length * hiP))] : 255), lo = hi * loK;
+  const out = new Uint8Array(w * h), q: number[] = [];
+  for (let i = 0; i < w * h; i++) if (nms[i] >= hi) { out[i] = 1; q.push(i); }
+  while (q.length) { const i = q.pop()!, x = i % w, y = (i / w) | 0; for (const [dx, dy] of N8) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const j = yy * w + xx; if (!out[j] && nms[j] >= lo) { out[j] = 1; q.push(j); } } }
+  return out;
+}
+const smooth = (s: Pt[]): Pt[] => (s.length < 5 ? s : s.map((p, i) => (i === 0 || i === s.length - 1 ? p : [(s[i - 1][0] + 2 * p[0] + s[i + 1][0]) / 4, (s[i - 1][1] + 2 * p[1] + s[i + 1][1]) / 4] as Pt)));
+
 /** মূল কাজ: ছবি → আঁকার-ক্রমে সাজানো রেখার তালিকা */
 export function extractStrokes(rgba: Uint8Array | Uint8ClampedArray, W: number, H: number, o: ExtractOpts = {}): Extracted {
   const detail = clamp(o.detail ?? 0.5, 0, 1), { gray, alpha, w, h } = prepare(rgba, W, H, o.maxSide ?? 360);
-  const g = blur3(gray, w, h), mag = sobel(g, w, h);
+  const g = blur3(blur3(gray, w, h), w, h);
   const amag = sobel(blur3(alpha, w, h), w, h); // সিলুয়েট (স্বচ্ছ ছবির বাইরের কিনারা)
-  // থ্রেশহোল্ড: ধারের শক্তির শতকরা-মানে (ছবি ভেদে নিজে ঠিক হয়)
-  const vals = Array.from(mag).filter((v) => v > 1).sort((a, b) => a - b);
-  const pct = (p: number) => (vals.length ? vals[Math.min(vals.length - 1, Math.floor(vals.length * p))] : 255);
-  const T = Math.max(14, pct(0.92 - 0.3 * detail));
-  const mask = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) if (mag[i] > T || g[i] < 55 - 25 * (1 - detail) || amag[i] * 255 > 40) mask[i] = 1;
+  const mask = cannyMask(g, w, h, 0.94 - 0.2 * detail, 0.45, 9);
+  const sil = cannyMask(blur3(alpha, w, h), w, h, 0.5, 0.5, 0.04); // স্বচ্ছ ছবির বাইরের রেখা নিশ্চিত রাখা
+  for (let i = 0; i < w * h; i++) if (sil[i]) mask[i] = 1;
   for (let x = 0; x < w; x++) { mask[x] = 0; mask[(h - 1) * w + x] = 0; } for (let y = 0; y < h; y++) { mask[y * w] = 0; mask[y * w + w - 1] = 0; }
   thin(mask, w, h);
-  let strokes = trace(mask, w, h, 5 + Math.round((1 - detail) * 7)).map((s) => rdp(s, 0.9));
-  strokes = strokes.filter((s) => s.length >= 2 && strokeLen(s) >= 5);
-  // বাইরের আউটলাইন = সিলুয়েট-ঘেঁষা রেখা + সবচেয়ে লম্বা ২০%
+  let strokes = trace(mask, w, h, Math.round(22 - 14 * detail)).map((s) => rdp(smooth(s), 1.1));
+  strokes = strokes.filter((s) => s.length >= 2 && strokeLen(s) >= 8);
+  const cap = Math.round(50 + 170 * detail); // সবচেয়ে লম্বা রেখাগুলো রাখা — ছোট টুকরোর জট বাদ
+  if (strokes.length > cap) strokes = strokes.map((s) => ({ s, l: strokeLen(s) })).sort((a, b) => b.l - a.l).slice(0, cap).map((x) => x.s);
   const onSil = (s: Pt[]) => { let c = 0; for (const [x, y] of s) if (amag[Math.round(y) * w + Math.round(x)] * 255 > 40) c++; return c / s.length > 0.5; };
   const lens = strokes.map(strokeLen), sorted = lens.slice().sort((a, b) => b - a), cut = sorted[Math.floor(sorted.length * 0.2)] ?? 0;
   const outline: Pt[][] = [], detailS: Pt[][] = [];
@@ -154,10 +182,12 @@ export type Ink = "black" | "blue";
 export type Mode = "hand" | "auto";
 export type DrawSettings = { seconds: number; speed: Speed; bg: PaperBg; ink: Ink; pen: number; mode: Mode };
 export const DEFAULTS: DrawSettings = { seconds: 30, speed: "normal", bg: "paper", ink: "black", pen: 3, mode: "hand" };
-const DRAW_FRAC: Record<Speed, number> = { slow: 0.88, normal: 0.76, fast: 0.58 };
+const DRAW_FRAC: Record<Speed, number> = { slow: 0.55, normal: 0.46, fast: 0.36 };   // রেখা আঁকার অংশ
+const PAINT_FRAC: Record<Speed, number> = { slow: 0.34, normal: 0.34, fast: 0.3 };  // রঙ-ভরা (সারি ধরে মূল ছবি ফোটা)
 
 export type Plan = {
   strokes: Pt[][]; w: number; h: number; seconds: number; drawEnd: number; revealEnd: number;
+  paintStart: number; paintEnd: number; rows: number;
   starts: number[]; ends: number[]; travelStart: number[]; // প্রতিটি রেখার আঁকা শুরু/শেষ সময় এবং আগে হাত-ভ্রমণ শুরু
   box: { x: number; y: number; w: number; h: number }; // মঞ্চে (1280×720) ছবির জায়গা
 };
@@ -175,8 +205,9 @@ export function buildPlan(ex: Extracted, st: DrawSettings): Plan {
   const kk = (drawT - 0.4) / total;
   for (let i = 0; i < n; i++) { travelStart.push(t); t += tw[i] * kk; starts.push(t); t += dw[i] * kk; ends.push(t); }
   void k;
-  const drawEnd = n ? ends[n - 1] : 0.4, revealEnd = Math.min(st.seconds, drawEnd + Math.max(1, st.seconds * 0.14));
-  return { strokes: ex.strokes, w: ex.w, h: ex.h, seconds: st.seconds, drawEnd, revealEnd, starts, ends, travelStart, box };
+  const drawEnd = n ? ends[n - 1] : 0.4, paintStart = drawEnd + 0.3, paintEnd = Math.min(st.seconds * 0.94, paintStart + Math.max(1.5, st.seconds * PAINT_FRAC[st.speed])), revealEnd = paintEnd;
+  const rows = clamp(Math.round(box.h / 36), 8, 24);
+  return { strokes: ex.strokes, w: ex.w, h: ex.h, seconds: st.seconds, drawEnd, revealEnd, paintStart, paintEnd, rows, starts, ends, travelStart, box };
 }
 
 export type Pos = { done: number; partial: Pt[] | null; tip: Pt | null; down: boolean };
@@ -223,7 +254,16 @@ export function paperShapes(bg: PaperBg): Shape[] {
 }
 
 const toStage = (p: Plan, [x, y]: Pt): Pt => [p.box.x + (x / p.w) * p.box.w, p.box.y + (y / p.h) * p.box.h];
-const pathD = (p: Plan, ss: Pt[][]) => { let d = ""; for (const s of ss) { for (let i = 0; i < s.length; i++) { const [x, y] = toStage(p, s[i]); d += (i ? "L" : "M") + Math.round(x * 10) / 10 + " " + Math.round(y * 10) / 10; } } return d; };
+const r1 = (v: number) => Math.round(v * 10) / 10;
+const pathD = (p: Plan, ss: Pt[][]) => { // মসৃণ বাঁকা রেখা: মধ্যবিন্দু ধরে Q-বক্ররেখা
+  let d = "";
+  for (const s of ss) {
+    const q = s.map((pt) => toStage(p, pt)); if (q.length < 2) continue; d += `M${r1(q[0][0])} ${r1(q[0][1])}`;
+    for (let i = 1; i < q.length - 1; i++) d += `Q${r1(q[i][0])} ${r1(q[i][1])} ${r1((q[i][0] + q[i + 1][0]) / 2)} ${r1((q[i][1] + q[i + 1][1]) / 2)}`;
+    d += `L${r1(q[q.length - 1][0])} ${r1(q[q.length - 1][1])}`;
+  }
+  return d;
+};
 export const inkShapes = (p: Plan, ss: Pt[][], ink: Ink, pen: number): Shape[] => (ss.length ? [PA(pathD(p, ss), undefined, INK[ink], pen)] : []);
 
 /** কলম + হাত (বাস্তবের মতো হাত নয়, বিশদ কার্টুন-হাত)। tip = ডগার মঞ্চ-স্থানাঙ্ক */
@@ -252,18 +292,31 @@ export function handShapes(tip: Pt, down: boolean, t: number, ink: Ink, pen: num
 }
 
 export type FrameOpts = { st: DrawSettings; imgKey: string; imgW: number; imgH: number; baked?: number };
+/** রঙ-ভরার অবস্থা: কয় সারি সম্পূর্ণ, চলমান সারির কত অংশ, কলম কোথায় (ডানে-বাঁয়ে বাঁকা পথে) */
+export function paintAt(p: Plan, t: number) {
+  const u = clamp((t - p.paintStart) / Math.max(1e-6, p.paintEnd - p.paintStart), 0, 1), x = u * p.rows, full = Math.min(p.rows, Math.floor(x)), frac = full >= p.rows ? 1 : x - full;
+  const ltr = full % 2 === 0, row = Math.min(p.rows - 1, full), cx = p.box.x + (ltr ? frac : 1 - frac) * p.box.w, cy = p.box.y + ((row + 0.5) / p.rows) * p.box.h;
+  return { full, frac, ltr, tip: [cx, cy] as Pt, done: u >= 1 };
+}
 /** এক ফ্রেমের আকার-তালিকা (কাগজ বাদে, বাকি সব)। baked = কাগজের সঙ্গে আগেই আঁকা রেখার সংখ্যা */
 export function frameShapes(p: Plan, t: number, o: FrameOpts): Shape[] {
-  const { st } = o, pos = posAt(p, t), out: Shape[] = [];
-  const done = p.strokes.slice(o.baked ?? 0, pos.done);
-  out.push(...inkShapes(p, done, st.ink, st.pen));
+  const { st } = o, pos = posAt(p, t), out: Shape[] = [], B = p.box;
+  out.push(...inkShapes(p, p.strokes.slice(o.baked ?? 0, pos.done), st.ink, st.pen));
   if (pos.partial && pos.partial.length > 1) out.push(...inkShapes(p, [pos.partial], st.ink, st.pen));
-  // রঙিন মূল ছবি ধীরে ফুটে ওঠে (আসল ডিজাইন অপরিবর্তিত)
-  const rv = clamp((t - p.drawEnd) / Math.max(0.01, p.revealEnd - p.drawEnd), 0, 1);
-  if (rv > 0) out.push({ t: "img", k: o.imgKey, u: 0, v: 0, pw: o.imgW, ph: o.imgH, x: p.box.x, y: p.box.y, w: p.box.w, h: p.box.h, e: 0, f: 0, r: 0, s: 1, op: rv });
-  if (st.mode === "hand" && pos.tip) {
-    const exit = clamp((t - p.drawEnd) / 0.8, 0, 1), away = exit * exit * 900;
-    if (away < 800) out.push(...handShapes(toStage(p, pos.tip), pos.down, t, st.ink, st.pen, away));
+  let handTip: Pt | null = null, down = false;
+  if (t >= p.paintEnd) out.push({ t: "img", k: o.imgKey, u: 0, v: 0, pw: o.imgW, ph: o.imgH, x: B.x, y: B.y, w: B.w, h: B.h, e: 0, f: 0, r: 0, s: 1 }); // সম্পূর্ণ মূল ছবি (অপরিবর্তিত)
+  else if (t >= p.paintStart) {
+    const pa = paintAt(p, t), rh = o.imgH / p.rows, rb = B.h / p.rows;
+    for (let r = 0; r < pa.full; r++) { const v = Math.floor(r * rh), ph = Math.min(o.imgH - v, Math.ceil(rh) + 1); out.push({ t: "img", k: o.imgKey, u: 0, v, pw: o.imgW, ph, x: B.x, y: B.y + r * rb, w: B.w, h: (ph / o.imgH) * B.h, e: 0, f: 0, r: 0, s: 1 }); }
+    if (pa.full < p.rows && pa.frac > 0.004) {
+      const v = Math.floor(pa.full * rh), ph = Math.min(o.imgH - v, Math.ceil(rh) + 1), pw = Math.max(1, Math.round(pa.frac * o.imgW)), u = pa.ltr ? 0 : o.imgW - pw;
+      out.push({ t: "img", k: o.imgKey, u, v, pw, ph, x: B.x + (u / o.imgW) * B.w, y: B.y + pa.full * rb, w: (pw / o.imgW) * B.w, h: (ph / o.imgH) * B.h, e: 0, f: 0, r: 0, s: 1 });
+    }
+    handTip = pa.tip; down = true;
+  } else if (pos.tip) { handTip = toStage(p, pos.tip); down = pos.down; }
+  if (st.mode === "hand" && handTip) {
+    const exit = clamp((t - p.paintEnd) / 0.8, 0, 1), away = exit * exit * 900;
+    if (away < 800) out.push(...handShapes(handTip, down, t, st.ink, st.pen, away));
   }
   return out;
 }
