@@ -13,7 +13,7 @@ export type BuildResult = { movie: Movie; seconds: number; notes: string[]; scen
 const PITCH: Record<string, number> = { boy: 1.08, girl: 1.18, kid: 1.3, man: 0.92, woman: 1.08, elder: 0.86, elderF: 1.0, deity: 0.9, animal: 1.0 };
 const VARIANT: Record<string, number> = { boy: 0, man: 0, elder: 0, deity: 0, animal: 0, girl: 1, woman: 1, kid: 1, elderF: 1 };
 export const MAX_SECONDS = 300;
-const STYLE_MAP: Record<string, Record<string, string>> = { pro: { boy: "p_boy", man: "p_man" }, photo: { boy: "ub_boy", man: "ub_man", elder: "ub_dadu", elderF: "ub_thakuma" } };
+const STYLE_MAP: Record<string, Record<string, string>> = { pro: { boy: "p_boy", man: "p_man" }, photo: { boy: "ub_chele", girl: "ub_meye", man: "ub_man", elder: "ub_dadu", elderF: "ub_thakuma" } };
 export const styledAsset = (asset: string, style?: string, key?: string) => { const m = style ? STYLE_MAP[style] : undefined; const t = m && ((key && m[key]) || m[asset]); return t && getAsset(t) ? t : asset; };
 
 const RIDE_ASSET = (r: Ride, role: string): string => {

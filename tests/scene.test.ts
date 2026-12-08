@@ -10,7 +10,7 @@ const NEWCATS = new Set(["hindu", "style2", "vehicle", "market", "temple", "stag
 const NEWHUM = new Set(["p_man", "p_boy", "priest", "fruit_seller", "veg_seller", "fish_seller", "shopkeeper", "customer", "customer_f", "singer", "singer_f", "bhakta"]);
 const LEGACY = ASSETS.filter((a) => !NEWCATS.has(a.cat) && !NEWHUM.has(a.id)).length + BACKGROUNDS.filter((b) => !NEWBG.has(b.id)).length;
 assert.equal(LEGACY, 50, "আগের ৫০টি অ্যাসেট অক্ষত");
-assert.equal(TOTAL_ASSETS, 50 + 18 + 13 + 22 + 10 + 2 + 10 + 6 + 8 + 5 + 4, "৫০ + ১৮ দেবদেবী/বাহন + ১৩ নতুন স্টাইল + ২২ নতুন পটভূমি + ১০ চরিত্র + ১০ যানবাহন + ৬ বাজার + ৮ মন্দির + ৫ মঞ্চ + ৪ ছবি-চরিত্র");
+assert.equal(TOTAL_ASSETS, 50 + 18 + 13 + 22 + 10 + 2 + 10 + 6 + 8 + 5 + 6, "৫০ + ১৮ দেবদেবী/বাহন + ১৩ নতুন স্টাইল + ২২ নতুন পটভূমি + ১০ চরিত্র + ১০ যানবাহন + ৬ বাজার + ৮ মন্দির + ৫ মঞ্চ + ৬ ছবি-চরিত্র");
 assert.equal(BACKGROUNDS.length, 8 + 22);
 assert.ok(["bg_village","bg_city","bg_road","bg_school","bg_bazaar","bg_field","bg_river","bg_jungle"].every((id) => BACKGROUNDS.some((b) => b.id === id)), "আগের ৮টি পটভূমি অক্ষত");
 assert.equal(new Set(BACKGROUNDS.map((b) => b.id)).size, BACKGROUNDS.length, "পটভূমির id অনন্য");

@@ -101,7 +101,7 @@ export const ASSETS: AssetDef[] = [
   prop("lattu", "লাটিম", "object", [-35, -100, 35, 8], P.lattu, { actions: ["stand", "dance"], shadow: 22, scale: 1.2 }),
   prop("umbrella", "ছাতা", "object", [-95, -215, 95, 8], P.umbrella, { shadow: 0 }),
   // আপনার নিজের আঁকা ছবির চরিত্র
-  photoAssetOf({ id: "ub_boy", name: "ছেলে (আপনার ছবি)", key: "ub_boy", w: 458, h: 640, hgt: 300 }), photoAssetOf({ id: "ub_man", name: "গোঁফওয়ালা পুরুষ (আপনার ছবি)", key: "ub_man", w: 488, h: 640, hgt: 330 }), photoAssetOf({ id: "ub_dadu", name: "দাদু (গোঁফ, গামছা)", key: "ub_dadu", w: 354, h: 900, hgt: 340 }), photoAssetOf({ id: "ub_thakuma", name: "ঠাকুমা (লাঠি হাতে)", key: "ub_thakuma", w: 469, h: 900, hgt: 295 }),
+  photoAssetOf({ id: "ub_boy", name: "ছেলে (আপনার ছবি)", key: "ub_boy", w: 458, h: 640, hgt: 300 }), photoAssetOf({ id: "ub_man", name: "গোঁফওয়ালা পুরুষ (আপনার ছবি)", key: "ub_man", w: 488, h: 640, hgt: 330 }), photoAssetOf({ id: "ub_chele", name: "ছেলে (নতুন স্টাইল)", key: "ub_chele", w: 182, h: 546, hgt: 240 }), photoAssetOf({ id: "ub_meye", name: "মেয়ে (নতুন স্টাইল)", key: "ub_meye", w: 184, h: 495, hgt: 222 }), photoAssetOf({ id: "ub_dadu", name: "দাদু (গোঁফ, গামছা)", key: "ub_dadu", w: 354, h: 900, hgt: 340 }), photoAssetOf({ id: "ub_thakuma", name: "ঠাকুমা (লাঠি হাতে)", key: "ub_thakuma", w: 469, h: 900, hgt: 295 }),
   // প্রো স্টাইল (নমুনা)
   human("p_man", "প্রো পুরুষ (নমুনা)", 1.1, -330), human("p_boy", "প্রো ছেলে (নমুনা)", 1.05, -330),
   // নতুন চরিত্র (পুজো, বাজার, গান)

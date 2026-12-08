@@ -2,6 +2,8 @@
 export const ATLAS: Record<string, number> = {
   ub_boy: require("../../../assets/sprites/ub_boy.png"),
   ub_man: require("../../../assets/sprites/ub_man.png"),
+  ub_chele: require("../../../assets/sprites/ub_chele.png"),
+  ub_meye: require("../../../assets/sprites/ub_meye.png"),
   ub_dadu: require("../../../assets/sprites/ub_dadu.png"),
   ub_thakuma: require("../../../assets/sprites/ub_thakuma.png"),
   boy_front: require("../../../assets/sprites/boy_front.webp"),
