@@ -29,14 +29,21 @@ jobs:
           FP=$($APKSIGNER verify --print-certs "$APK" | grep -m1 "certificate SHA-256 digest" | sed 's/.*: *//' | tr -d ':' | tr 'a-f' 'A-F')
           echo "cert: $FP"
           test "$FP" = "FAC61745DC0903786FB9EDE62A962B399F7348F0BB6F899B8332667591033B9C"
-      - name: Privacy gate - the APK must have NO internet permission and NO cloud backup
+          SHA1=$($APKSIGNER verify --print-certs "$APK" | grep -m1 "certificate SHA-1 digest" | sed 's/.*: *//' | tr -d ':' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          echo "cert SHA-1: $SHA1"
+          echo "CERT_SHA1=$SHA1" >> "$GITHUB_ENV"
+      - name: Permission gate - only INTERNET (YouTube) and RECORD_AUDIO (JARVIS voice) are allowed; nothing else risky
         run: |
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
           AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
           $AAPT dump permissions "$APK" | tee perms.txt
-          ! grep -E "INTERNET|ACCESS_NETWORK_STATE|RECORD_AUDIO|SYSTEM_ALERT_WINDOW" perms.txt
+          grep -q "android.permission.INTERNET" perms.txt
+          grep -q "android.permission.RECORD_AUDIO" perms.txt
+          ! grep -E "ACCESS_NETWORK_STATE|SYSTEM_ALERT_WINDOW|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|READ_CONTACTS|READ_SMS|SEND_SMS|READ_PHONE_STATE|android.permission.CAMERA|READ_CALL_LOG|MANAGE_EXTERNAL_STORAGE" perms.txt
           $AAPT dump xmltree --file AndroidManifest.xml "$APK" | grep -i "allowBackup" | tee backup.txt
           grep -qE "allowBackup.*=(false|\(type 0x12\)0x0)" backup.txt
+      - name: Secret gate - no OAuth client secret in the repo
+        run: "! grep -rInE 'GOCSPX-|client_secret' src App.tsx modules app.json windows/src windows/main.js || (echo 'client secret found'; exit 1)"
       - name: Verify package name and versionCode match the installed app
         run: |
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
@@ -55,4 +62,4 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/release/*.apk BengaliCartoonAnimator.apk
           gh release create "apk-${{ github.run_number }}" BengaliCartoonAnimator.apk \
-            --title "APK #${{ github.run_number }}" --notes "Bengali Cartoon Animator Android APK"
+            --title "APK #${{ github.run_number }}" --notes "Bengali Cartoon Animator Android APK. Signing certificate SHA-1 (Google Cloud Android OAuth client): ${CERT_SHA1}"

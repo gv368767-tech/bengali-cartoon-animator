@@ -1,52 +1,19 @@
-// YouTube চ্যানেল ম্যানেজার — লজিক। OAuth 2.0 "device flow" (লিমিটেড-ইনপুট ক্লায়েন্ট), শুধু নিজের চ্যানেলের জন্য।
+// YouTube চ্যানেল ম্যানেজার — লজিক। অনুমোদন: Android-এ Google Play Services (Android OAuth ক্লায়েন্ট: প্যাকেজ+SHA-1), কোনো client secret কোথাও নেই।
 // নিরাপত্তা: আপলোডের ফাংশন consent=true ছাড়া চলে না। কোনো ভিডিও/মন্তব্য/চ্যানেলের তথ্য মোছা বা বদলানোর ফাংশন নেই।
-// স্কোপ: device-flow-তে শুধু youtube / youtube.readonly চলে (Google-এর ডক)। তাই Analytics API (watch time) এখানে নেই।
-export type Creds = { clientId: string; clientSecret: string };
-export type Tokens = { access: string; refresh?: string; expiresAt: number };
+// Watch time (Analytics API) এই সংস্করণে নেই — আলাদা স্কোপ ও অনুমোদন লাগে।
+export type Tokens = { access: string; expiresAt: number };
 export type FetchFn = (url: string, init?: any) => Promise<{ ok: boolean; status: number; headers: { get(k: string): string | null }; json(): Promise<any>; text(): Promise<string> }>;
+export type Authorize = (scopes: string[]) => Promise<string>;
 export const SCOPE = "https://www.googleapis.com/auth/youtube";
-const DEVICE_URL = "https://oauth2.googleapis.com/device/code", TOKEN_URL = "https://oauth2.googleapis.com/token", API = "https://www.googleapis.com/youtube/v3";
+const API = "https://www.googleapis.com/youtube/v3";
 
-const form = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => encodeURIComponent(k) + "=" + encodeURIComponent(v)).join("&");
-const FORM = { "Content-Type": "application/x-www-form-urlencoded" };
-
-export async function startDeviceAuth(c: Creds, f: FetchFn) {
-  const r = await f(DEVICE_URL, { method: "POST", headers: FORM, body: form({ client_id: c.clientId, scope: SCOPE }) });
-  const j = await r.json();
-  if (!r.ok || !j.device_code) throw new Error(authErr(j));
-  return { deviceCode: j.device_code as string, userCode: j.user_code as string, url: (j.verification_url ?? "https://www.google.com/device") as string, interval: Math.max(3, Number(j.interval ?? 5)), expiresIn: Number(j.expires_in ?? 1800) };
+/** বৈধ টোকেন (~৫০ মিনিট ক্যাশ)। মেয়াদ গেলে Google থেকে নতুন টোকেন — আগে অনুমতি দেওয়া থাকলে কোনো পর্দা ছাড়াই */
+export async function getToken(auth: Authorize, cur: Tokens | undefined, now = Date.now()): Promise<Tokens> {
+  if (cur && cur.expiresAt > now) return cur;
+  const a = await auth([SCOPE]);
+  if (!a) throw new Error("Google টোকেন দেয়নি। আবার সংযোগ করুন।");
+  return { access: a, expiresAt: now + 50 * 60 * 1000 };
 }
-/** এক দফা পোলিং: tokens | "pending" | "slow" — ভুল হলে throw */
-export async function pollDeviceToken(c: Creds, deviceCode: string, f: FetchFn, now = Date.now()): Promise<Tokens | "pending" | "slow"> {
-  const r = await f(TOKEN_URL, { method: "POST", headers: FORM, body: form({ client_id: c.clientId, client_secret: c.clientSecret, device_code: deviceCode, grant_type: "urn:ietf:params:oauth:grant-type:device_code" }) });
-  const j = await r.json();
-  if (j.access_token) return { access: j.access_token, refresh: j.refresh_token, expiresAt: now + (Number(j.expires_in ?? 3600) - 60) * 1000 };
-  if (j.error === "authorization_pending") return "pending";
-  if (j.error === "slow_down") return "slow";
-  throw new Error(authErr(j));
-}
-export async function refreshAccess(c: Creds, t: Tokens, f: FetchFn, now = Date.now()): Promise<Tokens> {
-  if (!t.refresh) throw new Error("আবার সংযোগ করতে হবে (রিফ্রেশ টোকেন নেই)।");
-  const r = await f(TOKEN_URL, { method: "POST", headers: FORM, body: form({ client_id: c.clientId, client_secret: c.clientSecret, refresh_token: t.refresh, grant_type: "refresh_token" }) });
-  const j = await r.json();
-  if (!j.access_token) throw new Error(j.error === "invalid_grant" ? "সংযোগের মেয়াদ শেষ। আবার সংযোগ করুন। (Google-এর টেস্টিং মোডে ৭ দিন পর মেয়াদ শেষ হয়।)" : authErr(j));
-  return { access: j.access_token, refresh: t.refresh, expiresAt: now + (Number(j.expires_in ?? 3600) - 60) * 1000 };
-}
-function authErr(j: any): string {
-  const e = String(j?.error ?? "");
-  const m: Record<string, string> = {
-    invalid_client: "Client ID/Secret ভুল, অথবা ক্লায়েন্টের ধরন \"TVs and Limited Input devices\" নয়।",
-    access_denied: "আপনি অনুমতি দেননি, বা এই Google অ্যাকাউন্ট টেস্ট-ইউজার তালিকায় নেই।",
-    invalid_grant: "কোডের মেয়াদ শেষ বা আগেই ব্যবহার হয়েছে। আবার চেষ্টা করুন।",
-    org_internal: "প্রজেক্টটি শুধু একটি সংস্থার অ্যাকাউন্টের জন্য সীমিত।",
-    admin_policy_enforced: "Google Workspace অ্যাডমিন এই অনুমতি আটকে রেখেছেন।",
-    invalid_scope: "এই স্কোপ ব্যবহার করা যায়নি।",
-  };
-  return m[e] ?? (j?.error_description ? String(j.error_description) : "অনুমোদন ব্যর্থ: " + (e || "অজানা ত্রুটি"));
-}
-
-/** ভ্যালিড টোকেন (দরকার হলে রিফ্রেশ করে) */
-export async function freshTokens(c: Creds, t: Tokens, f: FetchFn, now = Date.now()): Promise<Tokens> { return t.expiresAt > now ? t : refreshAccess(c, t, f, now); }
 
 async function api(token: string, path: string, f: FetchFn) {
   const r = await f(API + path, { headers: { Authorization: "Bearer " + token } });

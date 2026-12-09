@@ -68,6 +68,13 @@ class StudioExportModule : Module() {
     AsyncFunction("listen") { lang: String, promise: Promise -> SpeechListen.listen(context().applicationContext, lang, promise) }
     AsyncFunction("stopListen") { SpeechListen.stop() }
 
+    // YouTube: Google Play Services অনুমোদন — Android ক্লায়েন্ট (প্যাকেজ+SHA-1), কোনো client secret নেই। ফেরত: ~১ ঘণ্টার access token
+    AsyncFunction("ytAuthorize") { scopes: List<String>, promise: Promise ->
+      val act = appContext.currentActivity
+      if (act == null) promise.reject("E_NO_ACTIVITY", "অ্যাপের পর্দা পাওয়া যায়নি। আবার চেষ্টা করুন।", null) else YtAuth.authorize(act, scopes, promise)
+    }
+    OnActivityResult { activity, payload -> YtAuth.onResult(activity, payload.requestCode, payload.resultCode, payload.data) }
+
     // ভিডিও → মানুষের ভঙ্গি (অফলাইন MediaPipe), ফাঁক ভরা ও খালি পটভূমি
     AsyncFunction("detectOpen") { path: String, fps: Int, maxFrames: Int ->
       VideoPose.detectOpen(context().applicationContext, path, fps.coerceIn(5, 30), maxFrames.coerceIn(1, 1800))

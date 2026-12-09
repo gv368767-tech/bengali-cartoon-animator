@@ -55,7 +55,9 @@ object SpeechListen {
           putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
           putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
           putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang)
-          putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 4)
+          putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+          putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
+          putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
           putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
           putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.packageName)
         }

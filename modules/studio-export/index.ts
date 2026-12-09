@@ -23,6 +23,7 @@ export type StudioExportNative = {
   cartoonReset(): Promise<null>;
   listen(lang: string): Promise<string>;   // JARVIS: ভয়েস শোনা → JSON-তালিকা (সম্ভাব্য বাক্য)
   stopListen(): Promise<void>;
+  ytAuthorize(scopes: string[]): Promise<string>;   // YouTube: Google অনুমোদন → access token (Android ক্লায়েন্ট, secret ছাড়া)
   analyzeAudio(path: string, fps: number): Promise<{ durationMs: number; envelope: number[] }>;
   synthesizeVoice(text: string, outPath: string, rate: number, pitch: number, variant: number): Promise<{ path: string; durationMs: number; envelope: number[] }>;
 };

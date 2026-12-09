@@ -1,20 +1,18 @@
 import assert from "node:assert/strict";
-import { Meta, analyze, apiErr, buildUploadBody, createUploadSession, dailyIdeas, draftReply, freshTokens, getChannel, listComments, makeTags, makeTitles, pollDeviceToken, startDeviceAuth, validateMeta } from "../src/lib/youtube";
+import { Meta, SCOPE, analyze, apiErr, buildUploadBody, createUploadSession, dailyIdeas, draftReply, getChannel, getToken, listComments, makeTags, makeTitles, validateMeta } from "../src/lib/youtube";
 const R = (j: any, ok = true, status = 200, headers: Record<string, string> = {}) => ({ ok, status, headers: { get: (k: string) => headers[k.toLowerCase()] ?? null }, json: async () => j, text: async () => JSON.stringify(j) });
-const C = { clientId: "id", clientSecret: "sec" };
 (async () => {
-  // device flow
-  let calls: any[] = []; const f1: any = async (u: string, i: any) => { calls.push([u, i]); return R({ device_code: "dc", user_code: "ABCD-EFGH", verification_url: "https://www.google.com/device", interval: 5, expires_in: 1800 }); };
-  const d = await startDeviceAuth(C, f1); assert.equal(d.userCode, "ABCD-EFGH"); assert.ok(calls[0][1].body.includes("scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fyoutube")); assert.ok(!calls[0][1].body.includes("client_secret"));
-  const seq = [R({ error: "authorization_pending" }, false, 428), R({ error: "slow_down" }, false, 403), R({ access_token: "A", refresh_token: "R", expires_in: 3600 })]; const f2: any = async () => seq.shift();
-  assert.equal(await pollDeviceToken(C, "dc", f2), "pending"); assert.equal(await pollDeviceToken(C, "dc", f2), "slow"); const tk = await pollDeviceToken(C, "dc", f2, 1000) as any; assert.equal(tk.access, "A"); assert.equal(tk.refresh, "R"); assert.equal(tk.expiresAt, 1000 + 3540000);
-  await assert.rejects(pollDeviceToken(C, "dc", (async () => R({ error: "access_denied" }, false, 403)) as any), /অনুমতি দেননি/);
-  await assert.rejects(startDeviceAuth(C, (async () => R({ error: "invalid_client" }, false, 401)) as any), /Client ID/);
-  // refresh
-  const f3: any = async (_u: string, i: any) => { assert.ok(i.body.includes("grant_type=refresh_token")); return R({ access_token: "B", expires_in: 3600 }); };
-  const t2 = await freshTokens(C, { access: "A", refresh: "R", expiresAt: 5 }, f3, 10); assert.equal(t2.access, "B"); assert.equal(t2.refresh, "R");
-  const t3 = await freshTokens(C, { access: "A", refresh: "R", expiresAt: 99 }, (async () => { throw new Error("no"); }) as any, 10); assert.equal(t3.access, "A");
-  await assert.rejects(freshTokens(C, { access: "A", refresh: "R", expiresAt: 5 }, (async () => R({ error: "invalid_grant" }, false, 400)) as any, 10), /মেয়াদ শেষ/);
+  // অনুমোদন: secret নেই; টোকেন ক্যাশ হয়, মেয়াদ গেলে নতুন আনে; ব্যর্থ হলে ত্রুটি
+  let n = 0; const auth = async (sc: string[]) => { n++; assert.deepEqual(sc, [SCOPE]); return "TOK" + n; };
+  const t1 = await getToken(auth, undefined, 1000); assert.equal(t1.access, "TOK1"); assert.equal(t1.expiresAt, 1000 + 50 * 60 * 1000);
+  assert.equal((await getToken(auth, t1, 2000)).access, "TOK1"); assert.equal(n, 1);
+  assert.equal((await getToken(auth, t1, t1.expiresAt + 1)).access, "TOK2");
+  await assert.rejects(getToken((async () => "") as any, undefined), /টোকেন দেয়নি/); await assert.rejects(getToken((async () => { throw new Error("আপনি অনুমতি দেননি।"); }) as any, undefined), /অনুমতি দেননি/);
+  assert.ok(SCOPE.endsWith("/auth/youtube"));
+  {
+    const src = require("node:fs").readFileSync("src/lib/youtube.ts", "utf8") + require("node:fs").readFileSync("src/screens/YouTubeScreen.tsx", "utf8") + require("node:fs").readFileSync("src/lib/youtubeStore.ts", "utf8");
+    assert.ok(!/client_secret|clientSecret|GOCSPX/i.test(src), "কোডে client secret থাকা চলবে না");
+  }
   // channel / comments
   const f4: any = async (u: string, i: any) => { assert.equal(i.headers.Authorization, "Bearer T"); assert.ok(!i.method || i.method === "GET"); return R({ items: [{ id: "UC1", snippet: { title: "চ্যানেল" }, statistics: { subscriberCount: "120", viewCount: "9000", videoCount: "14" }, contentDetails: { relatedPlaylists: { uploads: "UU1" } } }] }); };
   const ch = await getChannel("T", f4); assert.equal(ch.subs, 120); assert.equal(ch.views, 9000); assert.equal(ch.uploadsPlaylist, "UU1");

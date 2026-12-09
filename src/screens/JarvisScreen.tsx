@@ -1,6 +1,6 @@
 // J.A.R.V.I.S — ভয়েস/লেখায় নির্দেশ দিলে সত্যিই অ্যাপের ফিচার চালায়। মোছা/শেয়ার শুধু স্পষ্ট অনুমতির পর।
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, KeyboardAvoidingView, PermissionsAndroid, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from "react-native";
+import { Alert, KeyboardAvoidingView, Linking, PermissionsAndroid, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from "react-native";
 import { BlurMask, Canvas, Circle, Group, Path, Rect, Skia, vec, LinearGradient } from "@shopify/react-native-skia";
 import * as Speech from "expo-speech";
 import * as FileSystem from "expo-file-system";
@@ -21,16 +21,22 @@ export default function JarvisScreen({ onBack, onNav, onStory, onNewProject, onO
   const [msgs, setMsgs] = useState<Msg[]>([{ who: "jarvis", text: "নমস্কার, আমি জার্ভিস। মাইক চেপে বাংলায় বা ইংরেজিতে বলুন, অথবা লিখে নির্দেশ দিন। \"সাহায্য\" বললে সব কাজের তালিকা বলব।" }]);
   const [input, setInput] = useState(""), [mode, setMode] = useState<Mode>("idle"), [lang, setLang] = useState<"bn-IN" | "en-US">("bn-IN");
   const [pending, setPending] = useState<Action | null>(null), [tick, setTick] = useState(0);
-  const scroll = useRef<ScrollView>(null), noBn = useRef(false);
+  const scroll = useRef<ScrollView>(null), noBn = useRef(false), voiceId = useRef<string | undefined>(undefined);
 
   useEffect(() => { const id = setInterval(() => setTick((n) => (n + 1) % 100000), 33); return () => clearInterval(id); }, []);
-  useEffect(() => { Speech.getAvailableVoicesAsync().then((v) => { noBn.current = !v.some((x) => x.language?.toLowerCase().startsWith("bn")); }).catch(() => {}); return () => { Speech.stop(); try { StudioExport?.stopListen(); } catch { /* */ } }; }, []);
+  useEffect(() => { Speech.getAvailableVoicesAsync().then((v) => {
+      const bn = v.filter((x) => x.language?.toLowerCase().replace("_", "-").startsWith("bn"));
+      noBn.current = bn.length === 0;
+      // সেরা বাংলা ভয়েস: উন্নত মান আগে, তারপর বাংলাদেশ/ভারত, তারপর ইন্টারনেট-ছাড়া চলে এমনটা
+      const score = (x: any) => (String(x.quality).toLowerCase().includes("enhanced") ? 4 : 0) + (x.networkConnectionRequired ? 0 : 1) + (/bn[-_]IN/i.test(x.language) ? 1 : 0);
+      voiceId.current = bn.sort((a, b) => score(b) - score(a))[0]?.identifier;
+    }).catch(() => {}); return () => { Speech.stop(); try { StudioExport?.stopListen(); } catch { /* */ } }; }, []);
 
   const add = (m: Msg) => { setMsgs((x) => [...x.slice(-40), m]); setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50); };
   const say = (text: string) => {
     add({ who: "jarvis", text });
     Speech.stop(); setMode("speaking");
-    Speech.speak(text, { language: "bn-IN", rate: 0.95, pitch: 1.0, onDone: () => setMode("idle"), onStopped: () => setMode("idle"), onError: () => setMode("idle") });
+    Speech.speak(text, { language: "bn-IN", voice: voiceId.current, rate: 0.9, pitch: 1.0, onDone: () => setMode("idle"), onStopped: () => setMode("idle"), onError: () => setMode("idle") });
     if (noBn.current) { noBn.current = false; add({ who: "jarvis", text: "(জানিয়ে রাখি: ফোনে বাংলা ভয়েস ইনস্টল না থাকলে আমার কথা শোনা যাবে না। ফোনের Settings → Text-to-speech-এ বাংলা ভয়েস ডাউনলোড করুন।)" }); }
   };
 
@@ -75,7 +81,7 @@ export default function JarvisScreen({ onBack, onNav, onStory, onNewProject, onO
   const mic = async () => {
     if (mode === "listening") { try { await StudioExport?.stopListen(); } catch { /* */ } return; }
     if (!StudioExport) return add({ who: "jarvis", text: "ভয়েস শোনা শুধু ইনস্টল করা APK-তে চলে। এখানে লিখে নির্দেশ দিন।" });
-    if (Platform.OS === "android") { const g = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO); if (g !== PermissionsAndroid.RESULTS.GRANTED) return add({ who: "jarvis", text: "মাইক্রোফোনের অনুমতি ছাড়া ভয়েস শুনতে পারব না। অনুমতি দিন, অথবা লিখে নির্দেশ দিন।" }); }
+    if (Platform.OS === "android") { const g = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO); if (g !== PermissionsAndroid.RESULTS.GRANTED) { add({ who: "jarvis", text: g === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN ? "মাইক্রোফোনের অনুমতি বন্ধ করা আছে। ফোনের সেটিংস → অ্যাপ → Bengali Cartoon Studio → অনুমতি → মাইক্রোফোন চালু করুন। অথবা লিখে নির্দেশ দিন।" : "মাইক্রোফোনের অনুমতি ছাড়া ভয়েস শুনতে পারব না। অনুমতি দিন, অথবা লিখে নির্দেশ দিন।" }); if (g === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) Linking.openSettings().catch(() => {}); return; } }
     Speech.stop(); setMode("listening");
     try { const alts: string[] = JSON.parse(await StudioExport.listen(lang)); await handle(alts); }
     catch (e: any) { setMode("idle"); add({ who: "jarvis", text: String(e?.message ?? e) }); }
