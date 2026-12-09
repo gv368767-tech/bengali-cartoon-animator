@@ -3,6 +3,7 @@ package expo.modules.studioexport
 import android.content.ContentValues
 import android.os.Build
 import android.provider.MediaStore
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONArray
@@ -62,6 +63,10 @@ class StudioExportModule : Module() {
       val a = AudioMixer.analyze(f.absolutePath, 20)
       mapOf("path" to f.absolutePath, "durationMs" to (a?.first ?: 0L).toInt(), "envelope" to (a?.second?.map { (Math.round(it * 100f) / 100f).toDouble() } ?: emptyList<Double>()))
     }
+
+    // JARVIS: ভয়েস শোনা (ফোনের SpeechRecognizer) — ফলাফল JSON-তালিকা
+    AsyncFunction("listen") { lang: String, promise: Promise -> SpeechListen.listen(context().applicationContext, lang, promise) }
+    AsyncFunction("stopListen") { SpeechListen.stop() }
 
     // ভিডিও → মানুষের ভঙ্গি (অফলাইন MediaPipe), ফাঁক ভরা ও খালি পটভূমি
     AsyncFunction("detectOpen") { path: String, fps: Int, maxFrames: Int ->

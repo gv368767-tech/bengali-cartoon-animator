@@ -1,0 +1,146 @@
+// J.A.R.V.I.S — ভয়েস/লেখায় নির্দেশ দিলে সত্যিই অ্যাপের ফিচার চালায়। মোছা/শেয়ার শুধু স্পষ্ট অনুমতির পর।
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, KeyboardAvoidingView, PermissionsAndroid, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from "react-native";
+import { BlurMask, Canvas, Circle, Group, Path, Rect, Skia, vec, LinearGradient } from "@shopify/react-native-skia";
+import * as Speech from "expo-speech";
+import * as FileSystem from "expo-file-system";
+import * as Sharing from "expo-sharing";
+import StudioExport from "../../modules/studio-export";
+import { Action, NEEDS_CONSENT, Screen, confirmAnswer, parseBest, parseCommand } from "../lib/jarvis";
+import { deleteMovie, listMovies, loadMovie } from "../lib/storage";
+import { packProject } from "../lib/projectFile";
+
+type Mode = "idle" | "listening" | "thinking" | "speaking";
+type Msg = { who: "me" | "jarvis"; text: string };
+const CY = "#19d3ff", CY2 = "#7df9ff", BG = "#020b16";
+
+export default function JarvisScreen({ onBack, onNav, onStory, onNewProject, onOpenProject }: {
+  onBack: () => void; onNav: (to: Screen) => void; onStory: (text?: string) => void; onNewProject: (name: string) => void; onOpenProject: (id: string) => void;
+}) {
+  const { width } = useWindowDimensions(), H = 230, cx = width / 2, cy = H / 2;
+  const [msgs, setMsgs] = useState<Msg[]>([{ who: "jarvis", text: "নমস্কার, আমি জার্ভিস। মাইক চেপে বাংলায় বা ইংরেজিতে বলুন, অথবা লিখে নির্দেশ দিন। \"সাহায্য\" বললে সব কাজের তালিকা বলব।" }]);
+  const [input, setInput] = useState(""), [mode, setMode] = useState<Mode>("idle"), [lang, setLang] = useState<"bn-IN" | "en-US">("bn-IN");
+  const [pending, setPending] = useState<Action | null>(null), [tick, setTick] = useState(0);
+  const scroll = useRef<ScrollView>(null), noBn = useRef(false);
+
+  useEffect(() => { const id = setInterval(() => setTick((n) => (n + 1) % 100000), 33); return () => clearInterval(id); }, []);
+  useEffect(() => { Speech.getAvailableVoicesAsync().then((v) => { noBn.current = !v.some((x) => x.language?.toLowerCase().startsWith("bn")); }).catch(() => {}); return () => { Speech.stop(); try { StudioExport?.stopListen(); } catch { /* */ } }; }, []);
+
+  const add = (m: Msg) => { setMsgs((x) => [...x.slice(-40), m]); setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50); };
+  const say = (text: string) => {
+    add({ who: "jarvis", text });
+    Speech.stop(); setMode("speaking");
+    Speech.speak(text, { language: "bn-IN", rate: 0.95, pitch: 1.0, onDone: () => setMode("idle"), onStopped: () => setMode("idle"), onError: () => setMode("idle") });
+    if (noBn.current) { noBn.current = false; add({ who: "jarvis", text: "(জানিয়ে রাখি: ফোনে বাংলা ভয়েস ইনস্টল না থাকলে আমার কথা শোনা যাবে না। ফোনের Settings → Text-to-speech-এ বাংলা ভয়েস ডাউনলোড করুন।)" }); }
+  };
+
+  /** কাজ চালানো। মোছা/শেয়ার confirmed ছাড়া কখনো নয় */
+  const exec = async (a: Action, confirmed = false) => {
+    if (NEEDS_CONSENT(a) && !confirmed) throw new Error("অনুমতি ছাড়া এই কাজ করা যাবে না");
+    switch (a.t) {
+      case "nav": return onNav(a.to);
+      case "story": return onStory(a.text);
+      case "newProject": return onNewProject(a.name);
+      case "openProject": return onOpenProject(a.id);
+      case "deleteProject": await deleteMovie(a.id); return say(`"${a.name}" প্রজেক্ট মুছে ফেলা হয়েছে।`);
+      case "shareProject": {
+        const m = await loadMovie(a.id), safe = m.name.replace(/[^\p{L}\p{N}_-]+/gu, "_") || "project", uri = (FileSystem.cacheDirectory ?? "") + safe + ".bcsproj";
+        await FileSystem.writeAsStringAsync(uri, packProject(m));
+        if (!(await Sharing.isAvailableAsync())) throw new Error("শেয়ার করার সুবিধা নেই");
+        await Sharing.shareAsync(uri, { mimeType: "application/octet-stream", dialogTitle: "প্রজেক্ট শেয়ার (.bcsproj)" });
+      }
+    }
+  };
+
+  const handle = async (alts: string[]) => {
+    const spoken = alts[0] ?? ""; if (!spoken.trim()) return;
+    add({ who: "me", text: spoken }); setMode("thinking");
+    try {
+      const projects = (await listMovies()).map((p) => ({ id: p.id, name: p.name })), ctx = { projects };
+      if (pending) {
+        const ans = confirmAnswer(alts.join(" । ").split(" । ")[0]);
+        if (ans === "yes") { const p = pending; setPending(null); await exec(p, true); if (p.t === "shareProject") say("শেয়ার-মেনু খুলেছি।"); return setMode((m) => (m === "thinking" ? "idle" : m)); }
+        if (ans === "no") { setPending(null); return say("ঠিক আছে, কিছুই করছি না।"); }
+        setPending(null); // অন্য কথা: আগের অনুরোধ বাতিল, নতুনটা বোঝা
+      }
+      const { res } = parseBest(alts, ctx);
+      say(res.reply);
+      if (res.ask) setPending(res.ask);
+      else if (res.action) await exec(res.action);
+      else setMode((m) => (m === "thinking" ? "idle" : m));
+    } catch (e: any) { say("কাজটি করা যায়নি: " + String(e?.message ?? e)); }
+  };
+
+  const send = () => { const t = input.trim(); if (!t) return; setInput(""); void handle([t]); };
+  const mic = async () => {
+    if (mode === "listening") { try { await StudioExport?.stopListen(); } catch { /* */ } return; }
+    if (!StudioExport) return add({ who: "jarvis", text: "ভয়েস শোনা শুধু ইনস্টল করা APK-তে চলে। এখানে লিখে নির্দেশ দিন।" });
+    if (Platform.OS === "android") { const g = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO); if (g !== PermissionsAndroid.RESULTS.GRANTED) return add({ who: "jarvis", text: "মাইক্রোফোনের অনুমতি ছাড়া ভয়েস শুনতে পারব না। অনুমতি দিন, অথবা লিখে নির্দেশ দিন।" }); }
+    Speech.stop(); setMode("listening");
+    try { const alts: string[] = JSON.parse(await StudioExport.listen(lang)); await handle(alts); }
+    catch (e: any) { setMode("idle"); add({ who: "jarvis", text: String(e?.message ?? e) }); }
+  };
+
+  // ---- হলোগ্রাফিক রিং ----
+  const rings = useMemo(() => {
+    const arc = (r: number, a0: number, sw: number) => { const p = Skia.Path.Make(); p.addArc({ x: cx - r, y: cy - r, width: r * 2, height: r * 2 }, a0, sw); return p; };
+    return { a: [arc(96, 0, 70), arc(96, 120, 70), arc(96, 240, 70)], b: [arc(78, 20, 110), arc(78, 200, 110)], c: [arc(60, 0, 40), arc(60, 90, 40), arc(60, 180, 40), arc(60, 270, 40)] };
+  }, [cx, cy]);
+  const t = tick / 30, amp = mode === "listening" ? 1 : mode === "speaking" ? 0.8 : mode === "thinking" ? 0.4 : 0.12, speed = mode === "thinking" ? 3 : mode === "idle" ? 0.6 : 1.4;
+  const rot = (k: number) => ({ rotate: (t * speed * k * Math.PI) / 180 * 40 });
+  const bars = Array.from({ length: 21 }, (_, i) => Math.max(3, 4 + amp * 26 * Math.abs(Math.sin(t * 6 + i * 0.7) * Math.cos(t * 3.1 + i * 0.3))));
+  const status = mode === "listening" ? "শুনছি…" : mode === "thinking" ? "ভাবছি…" : mode === "speaking" ? "বলছি…" : "প্রস্তুত";
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: BG, paddingTop: 40 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14 }}>
+        <TouchableOpacity onPress={onBack}><Text style={{ color: CY, fontSize: 16 }}>← ফিরুন</Text></TouchableOpacity>
+        <Text style={s.title}>J.A.R.V.I.S</Text>
+      </View>
+      <Canvas style={{ width, height: H }}>
+        <Rect x={0} y={0} width={width} height={H}><LinearGradient start={vec(0, 0)} end={vec(0, H)} colors={["#03121f", BG]} /></Rect>
+        {Array.from({ length: 8 }, (_, i) => <Rect key={"g" + i} x={0} y={(H / 8) * i} width={width} height={1} color="#0a2a40" opacity={0.5} />)}
+        <Circle cx={cx} cy={cy} r={30 + amp * 8 * (0.6 + 0.4 * Math.sin(t * 5))} color={CY} opacity={0.18 + amp * 0.2}><BlurMask blur={14} style="normal" /></Circle>
+        <Circle cx={cx} cy={cy} r={22} color={CY2} opacity={0.85}><BlurMask blur={5} style="solid" /></Circle>
+        <Group origin={{ x: cx, y: cy }} transform={[rot(1)]}>{rings.a.map((p, i) => <Path key={i} path={p} style="stroke" strokeWidth={4} color={CY} strokeCap="round"><BlurMask blur={3} style="solid" /></Path>)}</Group>
+        <Group origin={{ x: cx, y: cy }} transform={[rot(-1.6)]}>{rings.b.map((p, i) => <Path key={i} path={p} style="stroke" strokeWidth={2.5} color={CY2} strokeCap="round" opacity={0.9} />)}</Group>
+        <Group origin={{ x: cx, y: cy }} transform={[rot(2.4)]}>{rings.c.map((p, i) => <Path key={i} path={p} style="stroke" strokeWidth={2} color={CY} strokeCap="round" opacity={0.8} />)}</Group>
+        <Circle cx={cx} cy={cy} r={108} style="stroke" strokeWidth={1} color={CY} opacity={0.5} />
+        {bars.map((h, i) => <Rect key={"b" + i} x={cx - 105 + i * 10} y={H - 22 - h / 2} width={5} height={h} color={CY} opacity={0.35 + amp * 0.5} />)}
+      </Canvas>
+      <Text style={[s.status, { color: mode === "listening" ? "#7dff9a" : CY2 }]}>● {status}</Text>
+      <ScrollView ref={scroll} style={{ flex: 1, paddingHorizontal: 12 }} contentContainerStyle={{ paddingBottom: 8 }}>
+        {msgs.map((m, i) => <View key={i} style={[s.bubble, m.who === "me" ? s.me : s.jv]}><Text style={{ color: m.who === "me" ? "#d8f6ff" : "#bff3ff", fontSize: 15 }}>{m.text}</Text></View>)}
+      </ScrollView>
+      {pending ? <View style={s.ask}><Text style={{ color: "#ffd479", marginBottom: 6, fontWeight: "700" }}>⚠ অনুমতি লাগবে — এই কাজ আপনার সম্মতি ছাড়া হবে না</Text>
+        <View style={{ flexDirection: "row" }}><TouchableOpacity style={[s.btn, { backgroundColor: "#d9534f" }]} onPress={() => { const p = pending; setPending(null); exec(p, true).then(() => p.t === "shareProject" && say("শেয়ার-মেনু খুলেছি।")).catch((e) => Alert.alert("ত্রুটি", String(e?.message ?? e))); }}><Text style={s.btnT}>হ্যাঁ, অনুমতি দিচ্ছি</Text></TouchableOpacity>
+          <TouchableOpacity style={[s.btn, { backgroundColor: "#1d4a63", marginLeft: 8 }]} onPress={() => { setPending(null); say("ঠিক আছে, কিছুই করছি না।"); }}><Text style={s.btnT}>না</Text></TouchableOpacity></View></View> : null}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 44, paddingHorizontal: 10 }}>
+        {["গল্প থেকে ভিডিও বানাও", "হাতে আঁকা ভিডিও", "নতুন অ্যানিমেশন", "একটা গল্প শোনাও", "আমার প্রজেক্ট দেখাও", "সাহায্য"].map((q) => <TouchableOpacity key={q} onPress={() => handle([q])} style={s.chip}><Text style={{ color: CY2, fontSize: 13 }}>{q}</Text></TouchableOpacity>)}
+      </ScrollView>
+      <View style={{ flexDirection: "row", paddingHorizontal: 10, paddingTop: 6 }}>
+        {(["bn-IN", "en-US"] as const).map((l) => <TouchableOpacity key={l} onPress={() => setLang(l)} style={[s.lang, lang === l && s.langOn]}><Text style={{ color: lang === l ? "#021018" : CY2, fontWeight: "700" }}>{l === "bn-IN" ? "বাংলা" : "English"}</Text></TouchableOpacity>)}
+        <Text style={{ color: "#4b8aa6", alignSelf: "center", marginLeft: 8, fontSize: 12 }}>শোনার ভাষা</Text>
+      </View>
+      <View style={s.row}>
+        <TextInput value={input} onChangeText={setInput} onSubmitEditing={send} placeholder="লিখে নির্দেশ দিন…" placeholderTextColor="#3d6a82" style={s.input} returnKeyType="send" />
+        <TouchableOpacity onPress={send} style={s.send}><Text style={{ color: "#021018", fontWeight: "800" }}>পাঠান</Text></TouchableOpacity>
+        <TouchableOpacity onPress={mic} style={[s.mic, mode === "listening" && { backgroundColor: "#37e07a" }]}><Text style={{ fontSize: 26 }}>{mode === "listening" ? "⏹" : "🎤"}</Text></TouchableOpacity>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+const s = StyleSheet.create({
+  title: { color: CY, fontSize: 22, fontWeight: "900", letterSpacing: 4, marginLeft: 16 },
+  status: { textAlign: "center", fontWeight: "700", marginVertical: 4 },
+  bubble: { maxWidth: "88%", padding: 10, borderRadius: 12, marginTop: 8, borderWidth: 1 },
+  jv: { alignSelf: "flex-start", backgroundColor: "#06223a", borderColor: "#0f5a80" }, me: { alignSelf: "flex-end", backgroundColor: "#0b3d52", borderColor: CY },
+  ask: { backgroundColor: "#2a2208", borderColor: "#8a6d1a", borderWidth: 1, margin: 10, padding: 10, borderRadius: 10 },
+  btn: { borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 }, btnT: { color: "#fff", fontWeight: "800" },
+  chip: { borderColor: "#0f5a80", borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7, marginRight: 8, height: 34 },
+  lang: { borderColor: "#0f5a80", borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5, marginRight: 8 }, langOn: { backgroundColor: CY },
+  row: { flexDirection: "row", padding: 10, paddingBottom: 18, alignItems: "center" },
+  input: { flex: 1, backgroundColor: "#041a2b", color: "#d8f6ff", borderColor: "#0f5a80", borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  send: { backgroundColor: CY, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, marginLeft: 8 },
+  mic: { backgroundColor: "#0f5a80", borderRadius: 30, width: 54, height: 54, alignItems: "center", justifyContent: "center", marginLeft: 8 },
+});

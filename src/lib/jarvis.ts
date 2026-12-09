@@ -1,0 +1,132 @@
+// JARVIS: বাংলা+ইংরেজি কমান্ড বোঝা (অফলাইন, নিয়ম-ভিত্তিক — কোনো ক্লাউড AI নয়)।
+// নিরাপত্তা-নিয়ম: মোছা ও শেয়ার করার কাজ কখনো সরাসরি হয় না — আগে "ask" (হ্যাঁ/না) লাগে।
+export type Screen = "story" | "hand" | "video" | "library" | "demo" | "home";
+export type Action =
+  | { t: "nav"; to: Screen }
+  | { t: "story"; text?: string }
+  | { t: "newProject"; name: string }
+  | { t: "openProject"; id: string; name: string }
+  | { t: "deleteProject"; id: string; name: string }   // অনুমতি লাগে
+  | { t: "shareProject"; id: string; name: string };   // অনুমতি লাগে
+export type Ctx = { projects: { id: string; name: string }[] };
+export type Result = { reply: string; action?: Action; ask?: Action; kind: "action" | "ask" | "info" | "unknown" | "greet" | "help" };
+
+export const NEEDS_CONSENT = (a: Action) => a.t === "deleteProject" || a.t === "shareProject";
+
+const norm = (s: string) => s.toLowerCase().replace(/[।,?!.:;"“”'’‘()\[\]{}\-–—_/\\|*]+/g, " ").replace(/\s+/g, " ").trim();
+const tokens = (s: string) => norm(s).split(" ").filter(Boolean);
+const WAKE = ["জার্ভিস", "জারভিস", "জার্বিস", "jarvis", "জারবিস", "hey", "হে", "ওহে"];
+
+/** শব্দ-মিল: ল্যাটিন শব্দ হলে পুরো-টোকেন; বাংলা হলে অংশ-মিল (বিভক্তিসহ শব্দ ধরতে) */
+function mk(text: string) {
+  const t = norm(text), tk = t.split(" ").filter(Boolean);
+  const has = (...ws: string[]) => ws.some((w) => (/^[a-z0-9]+$/.test(w) ? tk.includes(w) : t.includes(w)));
+  const hasTok = (...ws: string[]) => ws.some((w) => tk.includes(w)); // ছোট বাংলা শব্দ (যেমন "না") শুধু পুরো-শব্দে
+  return { t, tk, has, hasTok };
+}
+
+const NO_SET = new Set(["না", "নাহ", "নাহ্", "বাদ", "থাক", "থামো", "থামাও", "বন্ধ", "নয়", "cancel", "no", "nope", "stop", "নেভার", "never"]);
+const YES_SET = new Set(["হ্যাঁ", "হ্যা", "হাঁ", "হা", "জি", "ঠিক", "আছে", "অবশ্যই", "করো", "করুন", "দাও", "দিন", "মুছো", "মুছে", "মুছুন", "ফেলো", "শেয়ার", "পাঠাও", "yes", "yeah", "yep", "sure", "ok", "okay", "confirm", "do", "it", "please", "প্লিজ", "এটা", "ওটা", "প্রজেক্ট", "project", "delete", "share", "go", "ahead", "হ্যাঁ।", "ইয়েস", "ওকে", "অনুমতি"]);
+/** নিরাপদ নিয়ম: "না/বাদ/থামো" থাকলেই না; "হ্যাঁ" বলা তখনই গণ্য যখন পুরো বাক্যটাই সম্মতিসূচক শব্দ — অন্য কমান্ড কখনো "হ্যাঁ" ধরা হয় না */
+export function confirmAnswer(text: string): "yes" | "no" | "other" {
+  const tk = tokens(text); if (!tk.length) return "other";
+  if (tk.some((w) => NO_SET.has(w))) return "no";
+  if (tk.length <= 5 && tk.every((w) => YES_SET.has(w))) return "yes";
+  return "other";
+}
+
+const findProject = (t: string, projects: Ctx["projects"]) => {
+  const n = norm(t); let best: Ctx["projects"][0] | null = null, bl = 0;
+  for (const p of projects) { const pn = norm(p.name); if (pn.length >= 2 && n.includes(pn) && pn.length > bl) { best = p; bl = pn.length; } }
+  return best;
+};
+
+export const SAMPLE_STORIES: { title: string; text: string }[] = [
+  { title: "টুকাই ও মিনির বৃষ্টির দিন", text: "টুকাই নামের একটি ছেলে আর মিনি নামের একটি মেয়ে বাগানে খেলছিল। হঠাৎ আকাশ কালো হয়ে বৃষ্টি নামল। “দৌড়াও মিনি!” টুকাই বলল। মিনি হেসে বলল, “আমার বৃষ্টিতে ভিজতে ভালো লাগে!” তারপর দুজনে মিলে মাঠে নাচতে লাগল। টুকাই বলল, “চলো, মাকে দেখাই!” তারা দুজনে ঘরের দিকে দৌড়াল।" },
+  { title: "রাজুর বাজার", text: "রাজু নামের একটি ছেলে সকালে বাজারে গেল। বাজারে এক ফল বিক্রেতা চেঁচিয়ে ডাকল, “টাটকা আম! টাটকা আম!” রাজু বলল, “কাকু, এক কেজি আমের দাম কত?” বিক্রেতা বলল, “আশি টাকা, বাবা।” রাজু টাকা দিয়ে আম কিনে হাসিমুখে বাড়ি ফিরল।" },
+  { title: "দাদুর গল্প", text: "রিনা নামের একটি মেয়ে দাদুর কাছে বসে ছিল। রিনা বলল, “দাদু, একটা গল্প বলো না!” দাদু হেসে বললেন, “আজ শোনাব এক সাহসী খরগোশের কথা।” রিনা মন দিয়ে শুনতে লাগল। গল্প শেষে রিনা হাততালি দিয়ে বলল, “দাদু, তুমি সবচেয়ে ভালো!”" },
+];
+let storyIdx = 0;
+
+const HELP = "আমি বাংলায় বা ইংরেজিতে বললে এই কাজগুলো করতে পারি: গল্প থেকে কার্টুন ভিডিও (গল্প-মেকার খোলা), হাতে আঁকা ভিডিও, নতুন অ্যানিমেশন প্রজেক্ট, প্রজেক্ট খোলা বা তালিকা, লাইব্রেরি, ডেমো। প্রজেক্ট মোছা বা শেয়ার করতে হলে আগে আপনার অনুমতি চাইব।";
+
+/** মূল কাজ: লেখা → (উত্তর, কাজ বা অনুমতি-চাওয়া) */
+export function parseCommand(raw: string, ctx: Ctx): Result {
+  let text = raw.trim();
+  if (!text) return { reply: "আমি শুনতে পাইনি। আবার বলুন।", kind: "unknown" };
+  // wake-word বাদ
+  text = tokens(text).filter((w) => !WAKE.includes(w)).join(" ") || text;
+  const { t, has } = mk(text), proj = findProject(t, ctx.projects);
+
+  // ---- ধ্বংসাত্মক/শেয়ার: সবসময় অনুমতি চেয়ে ----
+  if (has("মুছ", "ডিলিট", "delete", "remove", "ফেলে দাও", "ফেলে দিন")) {
+    if (has("প্রজেক্ট", "project", "ভিডিও") || proj) {
+      if (!proj) return { reply: ctx.projects.length ? `কোন প্রজেক্ট মুছব? নাম বলুন। আছে: ${ctx.projects.slice(0, 5).map((p) => p.name).join(", ")}` : "মোছার মতো কোনো প্রজেক্ট নেই।", kind: "unknown" };
+      return { reply: `আপনি কি সত্যিই "${proj.name}" প্রজেক্টটি চিরতরে মুছতে চান? "হ্যাঁ" বললে মুছব, "না" বললে কিছুই হবে না।`, ask: { t: "deleteProject", id: proj.id, name: proj.name }, kind: "ask" };
+    }
+    return { reply: "আমি কেবল প্রজেক্ট মুছতে পারি, আর তাও আপনার অনুমতি নিয়ে। কোন প্রজেক্ট মুছব?", kind: "unknown" };
+  }
+  if (has("শেয়ার", "share", "পাঠাও", "পাঠান", "send")) {
+    if (!proj) return { reply: ctx.projects.length ? `কোন প্রজেক্ট শেয়ার করব? আছে: ${ctx.projects.slice(0, 5).map((p) => p.name).join(", ")}` : "শেয়ার করার মতো কোনো প্রজেক্ট নেই।", kind: "unknown" };
+    return { reply: `"${proj.name}" প্রজেক্টের ফাইল শেয়ার-মেনুতে খুলব। এটা অন্য অ্যাপে যেতে পারে। অনুমতি দিচ্ছেন? "হ্যাঁ" বা "না" বলুন।`, ask: { t: "shareProject", id: proj.id, name: proj.name }, kind: "ask" };
+  }
+
+  // ---- ইউটিউব: এখনও সংযুক্ত নয় (মিথ্যা দেখাব না) ----
+  if (has("ইউটিউব", "youtube", "আপলোড", "upload", "থাম্বনেইল", "থাম্বনেল", "thumbnail", "সাবস্ক্রাইবার", "subscriber", "চ্যানেল", "channel", "কমেন্ট", "comment", "analytics")) {
+    return { reply: "ইউটিউব চ্যানেল ম্যানেজার এখনও সংযুক্ত করা হয়নি। এর জন্য আপনার Google অ্যাকাউন্টে OAuth সেটআপ লাগবে। সেটআপ হলে আমি আপনার অনুমতি নিয়ে তবেই কিছু আপলোড বা পরিবর্তন করব। এখন ভিডিও তৈরি করে ফোনের গ্যালারিতে সেভ করতে পারি।", kind: "info" };
+  }
+
+  // ---- প্রজেক্ট ----
+  if (has("প্রজেক্ট", "project", "প্রকল্প") && has("তালিকা", "list", "কী কী", "কি কি", "কয়টি", "কতগুলো", "দেখাও", "দেখি", "বলো", "show") && !has("খোল", "open") && !has("নতুন", "new")) {
+    return { reply: ctx.projects.length ? `আপনার ${ctx.projects.length}টি প্রজেক্ট আছে: ${ctx.projects.slice(0, 8).map((p) => p.name).join(", ")}।` : "এখনও কোনো প্রজেক্ট সেভ করা নেই।", kind: "info" };
+  }
+  if ((has("খোল", "open", "চালু", "দেখাও", "দেখি", "load") && (has("প্রজেক্ট", "project") || proj)) && proj) {
+    return { reply: `"${proj.name}" খুলছি।`, action: { t: "openProject", id: proj.id, name: proj.name }, kind: "action" };
+  }
+  if (has("প্রজেক্ট", "project", "অ্যানিমেশন", "এনিমেশন", "animation", "কার্টুন") && has("নতুন", "new", "বানাও", "বানাও", "তৈরি", "শুরু", "create", "make", "start") && !has("গল্প", "story", "আঁকা", "আঁকার", "ড্রয়িং", "drawing", "ভিডিও থেকে")) {
+    const m = text.match(/নাম\s+(.+?)(?:\s+(?:দিয়ে|রাখ|দাও|দিন|এ))?$/u) ?? text.match(/(?:named|called)\s+(.+)$/i);
+    const name = (m?.[1] ?? "").trim().replace(/\s+(দিয়ে|রাখো|রাখুন)$/u, "") || "আমার কার্টুন";
+    return { reply: `নতুন প্রজেক্ট "${name}" খুলছি। চরিত্র আর পটভূমি লাইব্রেরি থেকে বেছে অ্যানিমেশন বানান।`, action: { t: "newProject", name }, kind: "action" };
+  }
+
+  // ---- গল্প ----
+  if (has("গল্প", "story")) {
+    const idx = text.search(/[:：]|বলছি|শুনুন|এই যে/u);
+    const body = idx >= 0 ? text.slice(idx + 1).trim() : "";
+    if (body.length >= 25) return { reply: "আপনার গল্প দিয়ে গল্প-মেকার খুলছি। সময় বেছে \"ভিডিও বানান\" চাপুন।", action: { t: "story", text: body }, kind: "action" };
+    if (has("শোনা", "দাও", "লেখ", "idea", "আইডিয়া", "নমুনা", "একটা", "sample", "suggest", "give")) {
+      const s = SAMPLE_STORIES[storyIdx++ % SAMPLE_STORIES.length];
+      return { reply: `একটি নমুনা গল্প "${s.title}" দিয়ে গল্প-মেকার খুলছি। নিজের মতো বদলে নিতে পারেন। (আমি নিজে নতুন গল্প লিখতে পারি না, কারণ ফ্রি অফলাইন লেখক-AI নেই; নমুনা গল্প আছে।)`, action: { t: "story", text: s.text }, kind: "action" };
+    }
+    return { reply: "গল্প-মেকার খুলছি। গল্প লিখুন বা বলে বলে লিখুন, তারপর ভিডিও বানান।", action: { t: "story" }, kind: "action" };
+  }
+
+  // ---- হাতে আঁকা ভিডিও ----
+  if (has("আঁকার ভিডিও", "আঁকা ভিডিও", "আকার ভিডিও", "ড্রয়িং", "drawing", "হাতে আঁকা", "স্কেচ", "sketch", "হ্যান্ড", "hand draw")) {
+    return { reply: "হাতে আঁকা ভিডিও মেকার খুলছি। গ্যালারি থেকে ছবি বেছে নিন, আমি আঁকার ভিডিও বানিয়ে দেব।", action: { t: "nav", to: "hand" }, kind: "action" };
+  }
+
+  // ---- অন্যান্য স্ক্রিন ----
+  if (has("ভিডিও থেকে", "video to cartoon", "ভিডিও কার্টুন")) return { reply: "ভিডিও থেকে কার্টুন খুলছি।", action: { t: "nav", to: "video" }, kind: "action" };
+  if (has("লাইব্রেরি", "library", "ক্যারেক্টার", "চরিত্র", "character", "অ্যাসেট", "asset")) return { reply: "অ্যাসেট লাইব্রেরি খুলছি। নিজের ছবি থেকে চরিত্র যোগ করার বোতামও সেখানে আছে।", action: { t: "nav", to: "library" }, kind: "action" };
+  if (has("ডেমো", "demo")) return { reply: "অ্যানিমেশন ডেমো খুলছি।", action: { t: "nav", to: "demo" }, kind: "action" };
+  if (has("হোম", "home", "ফিরে যাও", "ফিরে", "মূল পর্দা", "back")) return { reply: "হোমে ফিরছি।", action: { t: "nav", to: "home" }, kind: "action" };
+
+  // ---- ছবি তৈরি: সৎ উত্তর ----
+  if (has("ছবি", "image", "picture", "photo") && has("তৈরি", "বানাও", "বানিয়ে", "generate", "create", "make", "আঁক")) {
+    return { reply: "বিনামূল্যে ও অফলাইনে নতুন ছবি জেনারেট করা আমার পক্ষে সম্ভব নয়। তবে আপনার নিজের ছবি আমদানি করে চরিত্র বানাতে, বা ছবি থেকে হাতে-আঁকা ভিডিও বানাতে পারি। কোনটা করব?", kind: "info" };
+  }
+
+  if (has("সাহায্য", "help", "কী করতে পারো", "কি করতে পারো", "কী পারো", "what can you do")) return { reply: HELP, kind: "help" };
+  if (has("হ্যালো", "hello", "hi", "নমস্কার", "সুপ্রভাত", "কেমন আছ", "হাই")) return { reply: "নমস্কার! আমি জার্ভিস। কী বানাতে চান? গল্প, হাতে আঁকা ভিডিও, নাকি নতুন অ্যানিমেশন?", kind: "greet" };
+  if (has("ধন্যবাদ", "thanks", "thank")) return { reply: "আপনাকে স্বাগত! আর কী করব?", kind: "greet" };
+
+  return { reply: "বুঝতে পারিনি। যেমন বলতে পারেন: \"গল্প থেকে ভিডিও বানাও\", \"হাতে আঁকা ভিডিও\", \"নতুন অ্যানিমেশন\", \"আমার প্রজেক্ট দেখাও\" বা \"সাহায্য\"।", kind: "unknown" };
+}
+
+/** অনেকগুলো শোনা-বিকল্প থেকে প্রথমটি যেটা চেনা যায় */
+export function parseBest(alts: string[], ctx: Ctx): { text: string; res: Result } {
+  let first: { text: string; res: Result } | null = null;
+  for (const a of alts) { const r = parseCommand(a, ctx); first ??= { text: a, res: r }; if (r.kind !== "unknown") return { text: a, res: r }; }
+  return first ?? { text: "", res: parseCommand("", ctx) };
+}

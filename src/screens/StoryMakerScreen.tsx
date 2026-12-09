@@ -14,8 +14,8 @@ const SAMPLE = `একদিন রাহুল নামের একটি ছ
 “আমি আসছি,” রাহুল বলল। তারপর দুজনে নদীর ঘাটে গিয়ে বসল। বৃদ্ধ দাদু সেখানে গান গাইছিলেন। সবাই হাততালি দিল।
 এরপর তারা মন্দিরে গিয়ে ঠাকুরকে প্রণাম করল। পুরোহিত আশীর্বাদ করলেন। সন্ধ্যায় সবাই বাজারে গিয়ে ফল কিনল। ফলওয়ালা বলল, “নিন, তাজা আম!”`;
 
-export default function StoryMakerScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (m: Movie) => void }) {
-  const [text, setText] = useState(""), [title, setTitle] = useState("");
+export default function StoryMakerScreen({ onBack, onOpen, initialText }: { onBack: () => void; onOpen: (m: Movie) => void; initialText?: string }) {
+  const [text, setText] = useState(initialText ?? ""), [title, setTitle] = useState("");
   const [mins, setMins] = useState(1), [music, setMusic] = useState(true), [vol, setVol] = useState(0.3), [voices, setVoices] = useState(true), [narrate, setNarrate] = useState(true);
   const [style, setStyle] = useState<"simple" | "pro" | "photo">("simple");
   const [busy, setBusy] = useState(false), [pct, setPct] = useState(0), [msg, setMsg] = useState("");

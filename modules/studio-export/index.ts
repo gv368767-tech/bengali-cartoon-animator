@@ -21,6 +21,8 @@ export type StudioExportNative = {
   cartoonProbe(path: string): Promise<string>;
   cartoonFrames(path: string, start: number, count: number, fps: number, levels: number): Promise<number>;
   cartoonReset(): Promise<null>;
+  listen(lang: string): Promise<string>;   // JARVIS: ভয়েস শোনা → JSON-তালিকা (সম্ভাব্য বাক্য)
+  stopListen(): Promise<void>;
   analyzeAudio(path: string, fps: number): Promise<{ durationMs: number; envelope: number[] }>;
   synthesizeVoice(text: string, outPath: string, rate: number, pitch: number, variant: number): Promise<{ path: string; durationMs: number; envelope: number[] }>;
 };
