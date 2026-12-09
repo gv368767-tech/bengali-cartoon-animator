@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Text, TouchableOpacity, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import HomeScreen from "./src/screens/HomeScreen";
 import EditorScreen from "./src/screens/EditorScreen";
@@ -18,6 +19,20 @@ import { loadUserChars } from "./src/lib/userChars";
 setVideoBgDir((FileSystem.documentDirectory ?? "") + "videobg/"); // ভিডিও-পটভূমির ফাইল রাখার ফোল্ডার
 import type { Movie } from "./src/lib/scene";
 
+// ত্রুটি ধরা: অ্যাপ হঠাৎ বন্ধ না হয়ে ত্রুটির লেখা দেখায় (ছবি তুলে পাঠালে ঠিক করা যায়)
+let showCrash: ((m: string) => void) | null = null, lastCrash = "";
+try { const EU = (global as any).ErrorUtils, old = EU?.getGlobalHandler?.(); EU?.setGlobalHandler?.((e: any, fatal?: boolean) => { lastCrash = String(e?.message ?? e) + "\n" + String(e?.stack ?? "").split("\n").slice(0, 6).join("\n"); showCrash?.(lastCrash); if (!showCrash) old?.(e, fatal); }); } catch { /* */ }
+class Boundary extends React.Component<{ children: any }, { err: string }> {
+  state = { err: "" };
+  static getDerivedStateFromError(e: any) { return { err: String(e?.message ?? e) + "\n" + String(e?.stack ?? "").split("\n").slice(0, 6).join("\n") }; }
+  componentDidMount() { showCrash = (m) => this.setState({ err: m }); if (lastCrash) this.setState({ err: lastCrash }); }
+  componentWillUnmount() { showCrash = null; }
+  render() {
+    if (!this.state.err) return this.props.children;
+    return (<View style={{ flex: 1, backgroundColor: "#200a0a", padding: 20, paddingTop: 60 }}><Text style={{ color: "#ffb4ae", fontSize: 18, fontWeight: "800" }}>⚠ অ্যাপে একটি সমস্যা হয়েছে</Text><Text style={{ color: "#ffd9d6", marginVertical: 12 }}>এই পর্দার ছবি তুলে পাঠান, তাহলে ঠিক করতে পারব।</Text><Text selectable style={{ color: "#fff", fontSize: 12 }}>{this.state.err}</Text><TouchableOpacity onPress={() => { lastCrash = ""; this.setState({ err: "" }); }} style={{ backgroundColor: "#19d3ff", padding: 14, borderRadius: 10, marginTop: 20, alignItems: "center" }}><Text style={{ fontWeight: "800" }}>আবার চেষ্টা করুন</Text></TouchableOpacity></View>);
+  }
+}
+
 export default function App() {
   const [movie, setMovie] = useState<Movie | null>(null);
   const [lib, setLib] = useState(false);
@@ -31,7 +46,7 @@ export default function App() {
   const [ready, setReady] = useState(false);
   useEffect(() => { loadUserChars().finally(() => setReady(true)); }, []);   // নিজের ছবির চরিত্রগুলো আগে নিবন্ধন, তারপর পর্দা
   return (
-    <>
+    <Boundary><>
       <StatusBar style="light" />
       {!ready ? null : movie ? <EditorScreen key={movie.id} initial={movie} onBack={() => setMovie(null)} />
         : yt ? <YouTubeScreen onBack={() => setYt(false)} />
@@ -46,6 +61,6 @@ export default function App() {
         : demo ? <DemoScreen onBack={() => setDemo(false)} />
         : lib ? <LibraryScreen onBack={() => setLib(false)} />
         : <HomeScreen onOpen={setMovie} onLibrary={() => setLib(true)} onDemo={() => setDemo(true)} onVideo={() => setVid(true)} onStory={() => setStory(true)} onHandDraw={() => setHand(true)} onJarvis={() => setJv(true)} onYouTube={() => setYt(true)} />}
-    </>
+    </></Boundary>
   );
 }
