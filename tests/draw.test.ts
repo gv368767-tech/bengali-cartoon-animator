@@ -1,7 +1,7 @@
 // হ্যান্ড-ড্রয়িং ইঞ্জিনের টেস্ট: প্রকৃত ছবি (দাদু) থেকে রেখা বের করে সময়-পরিকল্পনা ও ফ্রেম যাচাই
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEFAULTS, DrawSettings, STAGE_H, STAGE_W, buildPlan, doneAt, extractStrokes, frameShapes, paperShapes, posAt, strokeLen } from "../src/lib/handDraw";
+import { buildPaint, DEFAULTS, DrawSettings, STAGE_H, STAGE_W, buildPlan, doneAt, extractStrokes, frameShapes, paperShapes, posAt, strokeLen } from "../src/lib/handDraw";
 
 const W = 197, H = 500, px = readFileSync(__dirname + "/fixtures/draw_dadu.rgba");
 const ex = extractStrokes(px, W, H, { maxSide: 360, detail: 0.8 });
@@ -36,7 +36,7 @@ for (const seconds of [15, 30, 60]) for (const speed of ["slow", "normal", "fast
   const endShapes = frameShapes(p, seconds, { st, imgKey: "usr:draw_x", imgW: W, imgH: H });
   const img = endShapes.find((s) => s.t === "img") as any; assert.ok(img && img.u === 0 && img.v === 0 && img.pw === W && img.ph === H, "শেষে সম্পূর্ণ মূল ছবি, অপরিবর্তিত");
   const mid = frameShapes(p, (p.paintStart + p.paintEnd) / 2, { st, imgKey: "usr:draw_x", imgW: W, imgH: H }).filter((s) => s.t === "img") as any[];
-  assert.ok(mid.length >= 2 && mid.length <= p.rows + 1 && mid.every((m) => m.pw <= W && m.u >= 0 && m.u + m.pw <= W && m.v + m.ph <= H), "মাঝপথে রঙ-ভরা সারি");
+  assert.ok(mid.length >= 2 && mid.every((m) => m.pw <= W && m.u >= 0 && m.u + m.pw <= W && m.v + m.ph <= H), "মাঝপথে রঙ-ভরা সারি");
   assert.ok(!frameShapes(p, 1, { st, imgKey: "k", imgW: W, imgH: H }).some((s) => s.t === "img"), "শুরুতে মূল ছবি লুকানো");
   { let prev = 0; for (let t = p.paintStart; t <= p.paintEnd; t += 0.25) { const n = frameShapes(p, t, { st, imgKey: "k", imgW: W, imgH: H }).filter((s) => s.t === "img").reduce((a, s: any) => a + s.pw * s.ph, 0); assert.ok(n >= prev - 2 * W * p.rows, "ফোটা ছবি কমে না"); prev = n; } }
 }
@@ -47,6 +47,18 @@ for (const seconds of [15, 30, 60]) for (const speed of ["slow", "normal", "fast
 // ছবিটি আসলেই ক্রমে আঁকা হচ্ছে (শুধু স্থির ছবি নয়): আগের ও পরের ফ্রেমের রেখা-পথ আলাদা
 { const st = { ...DEFAULTS }, p = buildPlan(ex, st), a = JSON.stringify(frameShapes(p, 5, { st, imgKey: "k", imgW: W, imgH: H })), b = JSON.stringify(frameShapes(p, 10, { st, imgKey: "k", imgW: W, imgH: H }));
   assert.notEqual(a, b); assert.ok(b.length > a.length, "সময়ের সঙ্গে আঁকা বাড়ে"); }
+// রঙ-এলাকা: তিন রঙের ব্লক + জমি → এলাকা ভাগ হয়, পেছনের জমি শেষে, প্রতিটি ঘর একবারই
+{ const w = 120, h = 80, im = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; let c = [240, 240, 235]; if (x > 20 && x < 55 && y > 15 && y < 65) c = [220, 30, 30]; else if (x > 65 && x < 100 && y > 15 && y < 40) c = [30, 60, 220]; else if (x > 65 && x < 100 && y >= 40 && y < 65) c = [240, 200, 20]; im[i] = c[0]; im[i + 1] = c[1]; im[i + 2] = c[2]; im[i + 3] = 255; }
+  const pa = buildPaint(im, w, h); assert.ok(pa.regions >= 4, "এলাকা " + pa.regions);
+  let cells = 0, seen = new Set<string>(); for (const [r, c0, c1] of pa.runs) for (let c = c0; c < c1; c++) { const k = r + "," + c; assert.ok(!seen.has(k), "ঘর দুবার"); seen.add(k); cells++; } assert.equal(cells, pa.N); assert.equal(pa.N, pa.cols * pa.rows);
+  const first = pa.runs[0], last = pa.runs[pa.runs.length - 1]; assert.ok(first[1] > 0 || first[0] > 0 || pa.runs.length > 4, "প্রথম এলাকা জমি নয়"); void last;
+  const cx = pa.cols / 2; void cx;
+  // জমি (বাইরের কোণ) সব রঙিন ব্লকের পরে আঁকা হয়
+  const at = (xf: number, yf: number) => pa.runs.findIndex(([r, c0, c1]) => r === Math.floor(yf * pa.rows) && Math.floor(xf * pa.cols) >= c0 && Math.floor(xf * pa.cols) < c1);
+  const iBg = at(0.02, 0.02), iRed = at(0.3, 0.5), iBlue = at(0.7, 0.35), iYel = at(0.7, 0.75);
+  assert.ok(iRed >= 0 && iBlue >= 0 && iYel >= 0 && iBg > Math.max(iRed, iBlue, iYel), `জমি শেষে: ${iBg} vs ${iRed},${iBlue},${iYel}`);
+  // স্বচ্ছ অংশ রঙ-ভরায় বাদ
+  const tr = new Uint8Array(w * h * 4); for (let i = 0; i < w * h; i++) { tr[i * 4] = 200; tr[i * 4 + 3] = i % w < 60 ? 255 : 0; } const pt = buildPaint(tr, w, h); assert.ok(pt.N > 0 && pt.N < pt.cols * pt.rows * 0.7, "স্বচ্ছ ঘর বাদ"); }
 // ফাঁকা (পুরো সাদা) ছবিতেও ক্র্যাশ নয়
 { const blank = new Uint8Array(100 * 100 * 4).fill(255), e = extractStrokes(blank, 100, 100), p = buildPlan(e, DEFAULTS); assert.equal(e.strokes.length, 0);
   const sh = frameShapes(p, 3, { st: DEFAULTS, imgKey: "k", imgW: 100, imgH: 100 }); assert.ok(Array.isArray(sh)); }

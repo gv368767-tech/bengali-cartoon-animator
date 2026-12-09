@@ -5,7 +5,7 @@ import type { Shape } from "../art/shapes";
 import { L, PA, R, G } from "../art/shapes";
 
 export type Pt = [number, number];
-export type Extracted = { strokes: Pt[][]; w: number; h: number; outlineCount: number };
+export type Extracted = { strokes: Pt[][]; w: number; h: number; outlineCount: number; paint?: Paint };
 export type ExtractOpts = { maxSide?: number; detail?: number }; // detail 0..1 (বেশি = আরও খুঁটিনাটি রেখা)
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -172,7 +172,58 @@ export function extractStrokes(rgba: Uint8Array | Uint8ClampedArray, W: number, 
     return res;
   };
   const first = order(outline, [0, 0]), second = order(detailS, first.length ? first[first.length - 1][first[first.length - 1].length - 1] : [0, 0]);
-  return { strokes: [...first, ...second], w, h, outlineCount: first.length };
+  return { strokes: [...first, ...second], w, h, outlineCount: first.length, paint: buildPaint(rgba, W, H) };
+}
+
+// ---------------- রঙ-এলাকা (অংশ ধরে রঙ ভরার জন্য) ----------------
+/** runs: [সারি, শুরু-ঘর, শেষ-ঘর(বাদে), বাঁ→ডান?] — আঁকার ক্রমে; cum[i] = আগের সব রানের মোট ঘর */
+export type Paint = { cols: number; rows: number; runs: [number, number, number, boolean][]; cum: number[]; N: number; regions: number };
+
+/** ছবিকে ছোট ঘরে ভেঙে রঙ-গুচ্ছ (k-means) → সংলগ্ন একরঙা এলাকা → এলাকা ধরে (বড় আগে, পেছনের জমি শেষে) সারি-বাঁকা ক্রম */
+export function buildPaint(rgba: Uint8Array | Uint8ClampedArray, W: number, H: number, K = 10): Paint {
+  const cs = Math.max(W, H) / 60, cols = Math.max(4, Math.round(W / cs)), rows = Math.max(4, Math.round(H / cs));
+  const n = cols * rows, col = new Float32Array(n * 3), act = new Uint8Array(n);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const x0 = Math.floor((c * W) / cols), x1 = Math.max(x0 + 1, Math.floor(((c + 1) * W) / cols)), y0 = Math.floor((r * H) / rows), y1 = Math.max(y0 + 1, Math.floor(((r + 1) * H) / rows));
+    let R = 0, G = 0, B = 0, A = 0, cnt = 0;
+    for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) { const i = (y * W + x) * 4, a = rgba[i + 3] / 255; R += rgba[i] * a; G += rgba[i + 1] * a; B += rgba[i + 2] * a; A += a; cnt++; }
+    const i = r * cols + c; if (A / cnt > 0.35 && A > 0) { act[i] = 1; col[i * 3] = R / A; col[i * 3 + 1] = G / A; col[i * 3 + 2] = B / A; }
+  }
+  const pts: number[] = []; for (let i = 0; i < n; i++) if (act[i]) pts.push(i);
+  const lab = new Int16Array(n).fill(-1);
+  if (pts.length) {
+    const k = Math.min(K, pts.length), cen: number[][] = [];
+    const d2 = (i: number, c: number[]) => (col[i * 3] - c[0]) ** 2 + (col[i * 3 + 1] - c[1]) ** 2 + (col[i * 3 + 2] - c[2]) ** 2;
+    cen.push([col[pts[0] * 3], col[pts[0] * 3 + 1], col[pts[0] * 3 + 2]]);
+    while (cen.length < k) { let bi = -1, bd = -1; for (const i of pts) { let m = Infinity; for (const c of cen) m = Math.min(m, d2(i, c)); if (m > bd) { bd = m; bi = i; } } if (bd < 150) break; cen.push([col[bi * 3], col[bi * 3 + 1], col[bi * 3 + 2]]); }
+    for (let it = 0; it < 12; it++) {
+      const sum = cen.map(() => [0, 0, 0, 0]);
+      for (const i of pts) { let b = 0, bd = Infinity; for (let j = 0; j < cen.length; j++) { const d = d2(i, cen[j]); if (d < bd) { bd = d; b = j; } } lab[i] = b; sum[b][0] += col[i * 3]; sum[b][1] += col[i * 3 + 1]; sum[b][2] += col[i * 3 + 2]; sum[b][3]++; }
+      cen.forEach((c, j) => { if (sum[j][3]) { c[0] = sum[j][0] / sum[j][3]; c[1] = sum[j][1] / sum[j][3]; c[2] = sum[j][2] / sum[j][3]; } });
+    }
+  }
+  // সংলগ্ন একই-গুচ্ছ ঘর = এক এলাকা
+  const reg = new Int32Array(n).fill(-1), regions: { cells: number[]; border: number }[] = [];
+  for (const s0 of pts) {
+    if (reg[s0] >= 0) continue; const id = regions.length, cells: number[] = [], q = [s0]; reg[s0] = id; let border = 0;
+    while (q.length) { const i = q.pop()!; cells.push(i); const r = (i / cols) | 0, c = i % cols; if (r === 0 || c === 0 || r === rows - 1 || c === cols - 1) border++;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= rows || cc >= cols) continue; const j = rr * cols + cc; if (act[j] && reg[j] < 0 && lab[j] === lab[s0]) { reg[j] = id; q.push(j); } } }
+    regions.push({ cells, border });
+  }
+  const isBg = (g: { cells: number[]; border: number }) => g.border >= 0.12 * 2 * (cols + rows) && g.cells.length >= 0.05 * pts.length;
+  const order = regions.slice().sort((a, b) => (+isBg(a) - +isBg(b)) || b.cells.length - a.cells.length || a.cells[0] - b.cells[0]);
+  const runs: [number, number, number, boolean][] = [], cum: number[] = []; let tot = 0;
+  for (const g of order) {
+    const byRow = new Map<number, number[]>(); for (const i of g.cells) { const r = (i / cols) | 0; (byRow.get(r) ?? byRow.set(r, []).get(r)!).push(i % cols); }
+    let k = 0;
+    for (const r of Array.from(byRow.keys()).sort((a, b) => a - b)) {
+      const cs2 = byRow.get(r)!.sort((a, b) => a - b), rr: [number, number][] = []; let a = cs2[0], b = a + 1;
+      for (let j = 1; j < cs2.length; j++) { if (cs2[j] === b) b++; else { rr.push([a, b]); a = cs2[j]; b = a + 1; } } rr.push([a, b]);
+      const ltr = k % 2 === 0; if (!ltr) rr.reverse(); k++;
+      for (const [c0, c1] of rr) { runs.push([r, c0, c1, ltr]); cum.push(tot); tot += c1 - c0; }
+    }
+  }
+  return { cols, rows, runs, cum, N: tot, regions: order.length };
 }
 
 // ---------------- সময়-পরিকল্পনা ----------------
@@ -187,7 +238,7 @@ const PAINT_FRAC: Record<Speed, number> = { slow: 0.34, normal: 0.34, fast: 0.3 
 
 export type Plan = {
   strokes: Pt[][]; w: number; h: number; seconds: number; drawEnd: number; revealEnd: number;
-  paintStart: number; paintEnd: number; rows: number;
+  paintStart: number; paintEnd: number; rows: number; paint: Paint;
   starts: number[]; ends: number[]; travelStart: number[]; // প্রতিটি রেখার আঁকা শুরু/শেষ সময় এবং আগে হাত-ভ্রমণ শুরু
   box: { x: number; y: number; w: number; h: number }; // মঞ্চে (1280×720) ছবির জায়গা
 };
@@ -206,8 +257,8 @@ export function buildPlan(ex: Extracted, st: DrawSettings): Plan {
   for (let i = 0; i < n; i++) { travelStart.push(t); t += tw[i] * kk; starts.push(t); t += dw[i] * kk; ends.push(t); }
   void k;
   const drawEnd = n ? ends[n - 1] : 0.4, paintStart = drawEnd + 0.3, paintEnd = Math.min(st.seconds * 0.94, paintStart + Math.max(1.5, st.seconds * PAINT_FRAC[st.speed])), revealEnd = paintEnd;
-  const rows = clamp(Math.round(box.h / 36), 8, 24);
-  return { strokes: ex.strokes, w: ex.w, h: ex.h, seconds: st.seconds, drawEnd, revealEnd, paintStart, paintEnd, rows, starts, ends, travelStart, box };
+  const paint: Paint = ex.paint ?? { cols: 1, rows: 1, runs: [], cum: [], N: 0, regions: 0 }, rows = paint.rows;
+  return { strokes: ex.strokes, w: ex.w, h: ex.h, seconds: st.seconds, drawEnd, revealEnd, paintStart, paintEnd, rows, paint, starts, ends, travelStart, box };
 }
 
 export type Pos = { done: number; partial: Pt[] | null; tip: Pt | null; down: boolean };
@@ -291,12 +342,27 @@ export function handShapes(tip: Pt, down: boolean, t: number, ink: Ink, pen: num
   return s;
 }
 
-export type FrameOpts = { st: DrawSettings; imgKey: string; imgW: number; imgH: number; baked?: number };
-/** রঙ-ভরার অবস্থা: কয় সারি সম্পূর্ণ, চলমান সারির কত অংশ, কলম কোথায় (ডানে-বাঁয়ে বাঁকা পথে) */
+export type FrameOpts = { st: DrawSettings; imgKey: string; imgW: number; imgH: number; baked?: number; bakedRuns?: number };
+/** রঙ-ভরার অবস্থা: কয়টি রান সম্পূর্ণ, চলমান রানের কত অংশ, কলম কোথায় */
 export function paintAt(p: Plan, t: number) {
-  const u = clamp((t - p.paintStart) / Math.max(1e-6, p.paintEnd - p.paintStart), 0, 1), x = u * p.rows, full = Math.min(p.rows, Math.floor(x)), frac = full >= p.rows ? 1 : x - full;
-  const ltr = full % 2 === 0, row = Math.min(p.rows - 1, full), cx = p.box.x + (ltr ? frac : 1 - frac) * p.box.w, cy = p.box.y + ((row + 0.5) / p.rows) * p.box.h;
-  return { full, frac, ltr, tip: [cx, cy] as Pt, done: u >= 1 };
+  const P = p.paint, u = clamp((t - p.paintStart) / Math.max(1e-6, p.paintEnd - p.paintStart), 0, 1), cells = u * P.N, nr = P.runs.length;
+  let lo = 0, hi = nr; while (lo < hi) { const m = (lo + hi) >> 1; if (P.cum[m] <= cells) lo = m + 1; else hi = m; } // প্রথম রান যার শুরু > cells
+  const idx = Math.max(0, lo - 1), run = P.runs[idx];
+  if (!run) return { runs: 0, idx: 0, frac: 1, tip: [p.box.x, p.box.y] as Pt, done: true };
+  const len = run[2] - run[1], frac = u >= 1 ? 1 : clamp((cells - P.cum[idx]) / len, 0, 1), cwS = p.box.w / P.cols, chS = p.box.h / P.rows;
+  const cx = p.box.x + (run[3] ? run[1] + frac * len : run[2] - frac * len) * cwS, cy = p.box.y + (run[0] + 0.5) * chS;
+  return { runs: u >= 1 ? nr : idx, idx, frac, tip: [cx, cy] as Pt, done: u >= 1 };
+}
+/** রঙ-ভরা রান [from,to) → ছবির কাটা-অংশ (img) আকার */
+export function paintShapes(p: Plan, o: { imgKey: string; imgW: number; imgH: number }, from: number, to: number, partial?: { idx: number; frac: number }): Shape[] {
+  const P = p.paint, B = p.box, cwI = o.imgW / P.cols, chI = o.imgH / P.rows, out: Shape[] = [];
+  const mk = (r: number, xa: number, xb: number): Shape => { // xa,xb ঘর-একক
+    const u = Math.max(0, Math.floor(xa * cwI)), pw = Math.max(1, Math.min(o.imgW - u, Math.ceil(xb * cwI) - u + 1)), v = Math.max(0, Math.floor(r * chI)), ph = Math.max(1, Math.min(o.imgH - v, Math.ceil(chI) + 1));
+    return { t: "img", k: o.imgKey, u, v, pw, ph, x: B.x + (u / o.imgW) * B.w, y: B.y + (v / o.imgH) * B.h, w: (pw / o.imgW) * B.w, h: (ph / o.imgH) * B.h, e: 0, f: 0, r: 0, s: 1 };
+  };
+  for (let i = from; i < Math.min(to, P.runs.length); i++) out.push(mk(P.runs[i][0], P.runs[i][1], P.runs[i][2]));
+  if (partial && P.runs[partial.idx] && partial.frac > 0.01) { const [r, c0, c1, ltr] = P.runs[partial.idx], len = c1 - c0; out.push(ltr ? mk(r, c0, c0 + partial.frac * len) : mk(r, c1 - partial.frac * len, c1)); }
+  return out;
 }
 /** এক ফ্রেমের আকার-তালিকা (কাগজ বাদে, বাকি সব)। baked = কাগজের সঙ্গে আগেই আঁকা রেখার সংখ্যা */
 export function frameShapes(p: Plan, t: number, o: FrameOpts): Shape[] {
@@ -306,12 +372,8 @@ export function frameShapes(p: Plan, t: number, o: FrameOpts): Shape[] {
   let handTip: Pt | null = null, down = false;
   if (t >= p.paintEnd) out.push({ t: "img", k: o.imgKey, u: 0, v: 0, pw: o.imgW, ph: o.imgH, x: B.x, y: B.y, w: B.w, h: B.h, e: 0, f: 0, r: 0, s: 1 }); // সম্পূর্ণ মূল ছবি (অপরিবর্তিত)
   else if (t >= p.paintStart) {
-    const pa = paintAt(p, t), rh = o.imgH / p.rows, rb = B.h / p.rows;
-    for (let r = 0; r < pa.full; r++) { const v = Math.floor(r * rh), ph = Math.min(o.imgH - v, Math.ceil(rh) + 1); out.push({ t: "img", k: o.imgKey, u: 0, v, pw: o.imgW, ph, x: B.x, y: B.y + r * rb, w: B.w, h: (ph / o.imgH) * B.h, e: 0, f: 0, r: 0, s: 1 }); }
-    if (pa.full < p.rows && pa.frac > 0.004) {
-      const v = Math.floor(pa.full * rh), ph = Math.min(o.imgH - v, Math.ceil(rh) + 1), pw = Math.max(1, Math.round(pa.frac * o.imgW)), u = pa.ltr ? 0 : o.imgW - pw;
-      out.push({ t: "img", k: o.imgKey, u, v, pw, ph, x: B.x + (u / o.imgW) * B.w, y: B.y + pa.full * rb, w: (pw / o.imgW) * B.w, h: (ph / o.imgH) * B.h, e: 0, f: 0, r: 0, s: 1 });
-    }
+    const pa = paintAt(p, t);
+    out.push(...paintShapes(p, o, o.bakedRuns ?? 0, pa.idx, pa.done ? undefined : { idx: pa.idx, frac: pa.frac }));
     handTip = pa.tip; down = true;
   } else if (pos.tip) { handTip = toStage(p, pos.tip); down = pos.down; }
   if (st.mode === "hand" && handTip) {
@@ -321,3 +383,7 @@ export function frameShapes(p: Plan, t: number, o: FrameOpts): Shape[] {
   return out;
 }
 export const doneAt = (p: Plan, t: number) => posAt(p, t).done;
+/** t সময়ে কয়টি রঙ-রান সম্পূর্ণ (এক্সপোর্টে কাগজের সঙ্গে আগে-থেকে-আঁকার জন্য) */
+export const paintRunsAt = (p: Plan, t: number) => (t < p.paintStart ? 0 : t >= p.paintEnd ? p.paint.runs.length : paintAt(p, t).idx);
+/** কাগজ + প্রথম n রেখা + প্রথম m রঙ-রান একসঙ্গে (এক্সপোর্টের স্থির পটভূমি) */
+export const bakedBackdrop = (p: Plan, st: DrawSettings, o: { imgKey: string; imgW: number; imgH: number }, nStrokes: number, nRuns: number): Shape[] => [...paperShapes(st.bg), ...inkShapes(p, p.strokes.slice(0, nStrokes), st.ink, st.pen), ...paintShapes(p, o, 0, nRuns)];

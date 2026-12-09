@@ -1,7 +1,7 @@
 // হ্যান্ড-ড্রয়িং ভিডিও MP4 এক্সপোর্ট: ফ্রেমগুলো JS-এ হিসাব, আঁকা + এনকোড নেটিভ মডিউলে (বিদ্যমান পাইপলাইন)
 import * as FileSystem from "expo-file-system";
 import StudioExport from "../../modules/studio-export";
-import { DrawSettings, Plan, STAGE_H, STAGE_W, frameShapes, doneAt, inkShapes, paperShapes } from "./handDraw";
+import { DrawSettings, Plan, STAGE_H, STAGE_W, bakedBackdrop, doneAt, frameShapes, paintRunsAt } from "./handDraw";
 import { userCharPath } from "../art/userPaths";
 import type { Quality } from "./exporter";
 
@@ -16,16 +16,15 @@ export async function exportDrawing(p: Plan, st: DrawSettings, img: { id: string
   await StudioExport.begin(JSON.stringify({ out, w, h, fps: FPS, totalMs: Math.round(st.seconds * 1000), bitrate: q === 1080 ? 8_000_000 : 4_000_000, music: music ? music.uri.replace("file://", "") : "", musicVol: music?.vol ?? 0.5, voices: [], clips: [] }));
   try {
     await StudioExport.setAtlases(JSON.stringify({ [img.key]: userCharPath(img.id).replace("file://", "") }));
-    const paper = paperShapes(st.bg); let baked = -1;
-    const BATCH = 6;
+    let baked = -1, bakedRuns = 0; const BATCH = 6, io = { imgKey: img.key, imgW: img.w, imgH: img.h };
     for (let i = 0; i < frames; i += BATCH) {
       if (isCancelled()) { await StudioExport.cancel(); throw new Error("বাতিল করা হয়েছে"); }
-      const first = doneAt(p, i / FPS);
-      if (baked < 0 || first - baked > 30) { // সম্পূর্ণ রেখাগুলো কাগজের সঙ্গে একবারে এঁকে রাখা (প্রতি ফ্রেমে আবার পাঠাতে হয় না)
-        baked = first; await StudioExport.setBackground("dr", JSON.stringify([...paper, ...inkShapes(p, p.strokes.slice(0, first), st.ink, st.pen)], round));
+      const first = doneAt(p, i / FPS), runs = paintRunsAt(p, i / FPS);
+      if (baked < 0 || first - baked > 30 || runs - bakedRuns > 150) { // সম্পূর্ণ রেখা ও রঙ-ভরা অংশ কাগজের সঙ্গে একবারে এঁকে রাখা (প্রতি ফ্রেমে আবার পাঠাতে হয় না)
+        baked = first; bakedRuns = runs; await StudioExport.setBackground("dr", JSON.stringify(bakedBackdrop(p, st, io, first, runs), round));
       }
       const batch: unknown[] = [];
-      for (let k = i; k < Math.min(frames, i + BATCH); k++) batch.push({ bg: "dr", caption: "", items: [{ x: 0, y: 0, sx: 1, sy: 1, rot: 0, shadow: false, shapes: frameShapes(p, k / FPS, { st, imgKey: img.key, imgW: img.w, imgH: img.h, baked }) }] });
+      for (let k = i; k < Math.min(frames, i + BATCH); k++) batch.push({ bg: "dr", caption: "", items: [{ x: 0, y: 0, sx: 1, sy: 1, rot: 0, shadow: false, shapes: frameShapes(p, k / FPS, { st, ...io, baked, bakedRuns }) }] });
       await StudioExport.drawFrames(JSON.stringify(batch, round));
       onProgress(0.05 + 0.9 * Math.min(1, (i + BATCH) / frames), `ফ্রেম ${Math.min(frames, i + BATCH)}/${frames}`);
     }
