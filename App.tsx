@@ -8,6 +8,7 @@ import VideoCartoonScreen from "./src/screens/VideoCartoonScreen";
 import StoryMakerScreen from "./src/screens/StoryMakerScreen";
 import HandDrawScreen from "./src/screens/HandDrawScreen";
 import JarvisScreen from "./src/screens/JarvisScreen";
+import YouTubeScreen from "./src/screens/YouTubeScreen";
 import { loadMovie } from "./src/lib/storage";
 import { newMovie } from "./src/lib/scene";
 import * as FileSystem from "expo-file-system";
@@ -25,6 +26,7 @@ export default function App() {
   const [story, setStory] = useState(false);
   const [hand, setHand] = useState(false);
   const [jv, setJv] = useState(false);
+  const [yt, setYt] = useState(false);
   const [storyText, setStoryText] = useState<string | undefined>(undefined);
   const [ready, setReady] = useState(false);
   useEffect(() => { loadUserChars().finally(() => setReady(true)); }, []);   // নিজের ছবির চরিত্রগুলো আগে নিবন্ধন, তারপর পর্দা
@@ -32,8 +34,9 @@ export default function App() {
     <>
       <StatusBar style="light" />
       {!ready ? null : movie ? <EditorScreen key={movie.id} initial={movie} onBack={() => setMovie(null)} />
+        : yt ? <YouTubeScreen onBack={() => setYt(false)} />
         : jv ? <JarvisScreen onBack={() => setJv(false)}
-            onNav={(to) => { setJv(false); if (to === "story") setStory(true); else if (to === "hand") setHand(true); else if (to === "video") setVid(true); else if (to === "library") setLib(true); else if (to === "demo") setDemo(true); }}
+            onNav={(to) => { setJv(false); if (to === "story") setStory(true); else if (to === "hand") setHand(true); else if (to === "video") setVid(true); else if (to === "library") setLib(true); else if (to === "demo") setDemo(true); else if (to === "youtube") setYt(true); }}
             onStory={(tx) => { setStoryText(tx); setJv(false); setStory(true); }}
             onNewProject={(name) => { setJv(false); setMovie(newMovie(name)); }}
             onOpenProject={(id) => { loadMovie(id).then((m) => { setJv(false); setMovie(m); }).catch(() => setJv(false)); }} />
@@ -42,7 +45,7 @@ export default function App() {
         : vid ? <VideoCartoonScreen onBack={() => setVid(false)} onOpen={(m) => { setVid(false); setMovie(m); }} />
         : demo ? <DemoScreen onBack={() => setDemo(false)} />
         : lib ? <LibraryScreen onBack={() => setLib(false)} />
-        : <HomeScreen onOpen={setMovie} onLibrary={() => setLib(true)} onDemo={() => setDemo(true)} onVideo={() => setVid(true)} onStory={() => setStory(true)} onHandDraw={() => setHand(true)} onJarvis={() => setJv(true)} />}
+        : <HomeScreen onOpen={setMovie} onLibrary={() => setLib(true)} onDemo={() => setDemo(true)} onVideo={() => setVid(true)} onStory={() => setStory(true)} onHandDraw={() => setHand(true)} onJarvis={() => setJv(true)} onYouTube={() => setYt(true)} />}
     </>
   );
 }

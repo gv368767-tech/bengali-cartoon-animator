@@ -40,8 +40,8 @@ for (const s of ["হ্যাঁ", "হ্যাঁ মুছে দাও", "y
 for (const s of ["না", "না মুছো না", "no", "cancel", "বাদ দাও", "থাক", "থামো", "no don't delete", "হ্যাঁ না থাক"]) assert.equal(confirmAnswer(s), "no", s);
 for (const s of ["নতুন প্রজেক্ট করো", "গল্প বলো", "ডেমো দেখাও", "open library", "আমার প্রজেক্ট মুছো আর ডেমো দেখাও", "", "হ্যালো"]) assert.equal(confirmAnswer(s), "other", s);
 
-// ইউটিউব: মিথ্যা সংযোগ নয়
-for (const s of ["ইউটিউবে ভিডিও আপলোড করো", "upload to youtube", "আমার সাবস্ক্রাইবার কত", "থাম্বনেইল বানাও"]) { const r = act(s); assert.ok(!r.action && !r.ask && r.kind === "info" && r.reply.includes("সংযুক্ত করা হয়নি"), s); }
+// ইউটিউব: স্ক্রিন খোলে, নিজে আপলোড/পরিবর্তন করে না
+for (const x of ["ইউটিউবে ভিডিও আপলোড করো", "upload to youtube", "আমার সাবস্ক্রাইবার কত", "থাম্বনেইল বানাও", "শর্টস আপলোড করো"]) { const r = act(x); assert.ok(r.action && r.action.t === "nav" && (r.action as any).to === "youtube" && !r.ask, x); assert.ok(!NEEDS_CONSENT(r.action!)); }
 // ছবি তৈরি: সৎ উত্তর
 { const r = act("একটা ঠাকুরের ছবি তৈরি করো"); assert.ok(!r.action && r.reply.includes("সম্ভব নয়")); }
 // অন্যান্য

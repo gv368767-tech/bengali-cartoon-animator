@@ -1,6 +1,6 @@
 // JARVIS: বাংলা+ইংরেজি কমান্ড বোঝা (অফলাইন, নিয়ম-ভিত্তিক — কোনো ক্লাউড AI নয়)।
 // নিরাপত্তা-নিয়ম: মোছা ও শেয়ার করার কাজ কখনো সরাসরি হয় না — আগে "ask" (হ্যাঁ/না) লাগে।
-export type Screen = "story" | "hand" | "video" | "library" | "demo" | "home";
+export type Screen = "story" | "hand" | "video" | "library" | "demo" | "home" | "youtube";
 export type Action =
   | { t: "nav"; to: Screen }
   | { t: "story"; text?: string }
@@ -71,9 +71,9 @@ export function parseCommand(raw: string, ctx: Ctx): Result {
     return { reply: `"${proj.name}" প্রজেক্টের ফাইল শেয়ার-মেনুতে খুলব। এটা অন্য অ্যাপে যেতে পারে। অনুমতি দিচ্ছেন? "হ্যাঁ" বা "না" বলুন।`, ask: { t: "shareProject", id: proj.id, name: proj.name }, kind: "ask" };
   }
 
-  // ---- ইউটিউব: এখনও সংযুক্ত নয় (মিথ্যা দেখাব না) ----
-  if (has("ইউটিউব", "youtube", "আপলোড", "upload", "থাম্বনেইল", "থাম্বনেল", "thumbnail", "সাবস্ক্রাইবার", "subscriber", "চ্যানেল", "channel", "কমেন্ট", "comment", "analytics")) {
-    return { reply: "ইউটিউব চ্যানেল ম্যানেজার এখনও সংযুক্ত করা হয়নি। এর জন্য আপনার Google অ্যাকাউন্টে OAuth সেটআপ লাগবে। সেটআপ হলে আমি আপনার অনুমতি নিয়ে তবেই কিছু আপলোড বা পরিবর্তন করব। এখন ভিডিও তৈরি করে ফোনের গ্যালারিতে সেভ করতে পারি।", kind: "info" };
+  // ---- ইউটিউব: ম্যানেজার-স্ক্রিন খোলে। আপলোড/পরিবর্তন JARVIS নিজে করে না; স্ক্রিনে স্পষ্ট অনুমতি লাগে ----
+  if (has("ইউটিউব", "youtube", "আপলোড", "upload", "থাম্বনেইল", "থাম্বনেল", "thumbnail", "সাবস্ক্রাইবার", "subscriber", "চ্যানেল", "channel", "কমেন্ট", "comment", "analytics", "শর্টস", "shorts", "ভিডিও আইডিয়া", "video idea")) {
+    return { reply: "ইউটিউব ম্যানেজার খুলছি। সেখানে চ্যানেলের সংখ্যা, আপলোড, মন্তব্য আর আইডিয়া আছে। আপলোডের আগে আপনার স্পষ্ট অনুমতি চাওয়া হবে, আর আমি কিছুই মুছব বা বদলাব না।", action: { t: "nav", to: "youtube" }, kind: "action" };
   }
 
   // ---- প্রজেক্ট ----
