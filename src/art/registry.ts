@@ -6,6 +6,8 @@ import { BIRDS, birdShapes } from "./bird";
 import * as P from "./props";
 import * as V from "./vehicles";
 import { PHOTO_ACTIONS, PhotoDef, photoBounds, photoShapes } from "./photoChar";
+import { RIG_ACTIONS } from "./rigChar";
+import { RIGS } from "./sprites/rigs";
 import { ANIMS } from "./anim";
 import { DEITY_LIST } from "./deity";
 import { BACKGROUNDS } from "./backgrounds";
@@ -56,7 +58,7 @@ const prop = (id: string, name: string, cat: Cat, b: [number, number, number, nu
 });
 
 export const photoAssetOf = (d: PhotoDef, cat: Cat = "photo"): AssetDef => ({
-  id: d.id, name: d.name, cat, layer: "ground", scale: 1, defaultY: 600, actions: PHOTO_ACTIONS, defaultAction: "stand", shadow: Math.round((d.w / d.h) * (d.hgt ?? 330) * 0.35), side: false, talk: true,
+  id: d.id, name: d.name, cat, layer: "ground", scale: 1, defaultY: 600, actions: d.rig ? RIG_ACTIONS : PHOTO_ACTIONS, defaultAction: "stand", shadow: Math.round((d.w / d.h) * (d.hgt ?? 330) * 0.35), side: false, talk: true,
   atlasKey: d.key, bounds: photoBounds(d), build: (p) => photoShapes(d, p),
 });
 const veh = (id: string, name: string, build: (p: Pose) => Shape[], w: number, top = 190): AssetDef => prop(id, name, "vehicle", [-w - 20, -top, w + 30, 8], build, { actions: ["stand", "walk"], side: true, shadow: w, scale: 1 });
@@ -101,7 +103,7 @@ export const ASSETS: AssetDef[] = [
   prop("lattu", "লাটিম", "object", [-35, -100, 35, 8], P.lattu, { actions: ["stand", "dance"], shadow: 22, scale: 1.2 }),
   prop("umbrella", "ছাতা", "object", [-95, -215, 95, 8], P.umbrella, { shadow: 0 }),
   // আপনার নিজের আঁকা ছবির চরিত্র
-  photoAssetOf({ id: "ub_boy", name: "ছেলে (আপনার ছবি)", key: "ub_boy", w: 458, h: 640, hgt: 300 }), photoAssetOf({ id: "ub_man", name: "গোঁফওয়ালা পুরুষ (আপনার ছবি)", key: "ub_man", w: 488, h: 640, hgt: 330 }), photoAssetOf({ id: "ub_chele", name: "ছেলে (নতুন স্টাইল)", key: "ub_chele", w: 182, h: 546, hgt: 240 }), photoAssetOf({ id: "ub_meye", name: "মেয়ে (নতুন স্টাইল)", key: "ub_meye", w: 184, h: 495, hgt: 222 }), photoAssetOf({ id: "ub_dadu", name: "দাদু (গোঁফ, গামছা)", key: "ub_dadu", w: 354, h: 900, hgt: 340 }), photoAssetOf({ id: "ub_thakuma", name: "ঠাকুমা (লাঠি হাতে)", key: "ub_thakuma", w: 469, h: 900, hgt: 295 }),
+  photoAssetOf({ id: "ub_boy", name: "ছেলে (আপনার ছবি)", key: "ub_boy", w: 458, h: 640, hgt: 300 }), photoAssetOf({ id: "ub_man", name: "গোঁফওয়ালা পুরুষ (আপনার ছবি)", key: "ub_man", w: 488, h: 640, hgt: 330 }), photoAssetOf({ id: "ub_chele", name: "ছেলে (নতুন স্টাইল)", key: "ub_chele_rig", rig: RIGS.ub_chele, w: 182, h: 546, hgt: 240 }), photoAssetOf({ id: "ub_meye", name: "মেয়ে (নতুন স্টাইল)", key: "ub_meye_rig", rig: RIGS.ub_meye, w: 184, h: 495, hgt: 222 }), photoAssetOf({ id: "ub_dadu", name: "দাদু (গোঁফ, গামছা)", key: "ub_dadu_rig", rig: RIGS.ub_dadu, w: 354, h: 900, hgt: 340 }), photoAssetOf({ id: "ub_thakuma", name: "ঠাকুমা (লাঠি হাতে)", key: "ub_thakuma", w: 469, h: 900, hgt: 295 }),
   // প্রো স্টাইল (নমুনা)
   human("p_man", "প্রো পুরুষ (নমুনা)", 1.1, -330), human("p_boy", "প্রো ছেলে (নমুনা)", 1.05, -330),
   // নতুন চরিত্র (পুজো, বাজার, গান)

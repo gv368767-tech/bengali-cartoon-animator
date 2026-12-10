@@ -1,7 +1,10 @@
 // ছবি-চরিত্র: একটি স্বচ্ছ-ব্যাকগ্রাউন্ড PNG-কে "কাটআউট পুতুল" হিসেবে নড়ানো (দোলা, লাফ, হাঁটার ওঠানামা, কথার ঝাঁকুনি)।
 import type { Pose, Shape, Action } from "./shapes";
+import { RIG_ACTIONS, rigShapes } from "./rigChar";
+import type { Rig } from "./rigChar";
 
-export type PhotoDef = { id: string; name: string; key: string; w: number; h: number; hgt?: number };
+// rig থাকলে key = অংশ-অ্যাটলাসের ছবি, আর হাত-পা-মাথা আলাদা নড়ে; না থাকলে পুরো-ছবির পুতুল
+export type PhotoDef = { id: string; name: string; key: string; w: number; h: number; hgt?: number; rig?: Rig };
 const sin = Math.sin, abs = Math.abs;
 export const PHOTO_ACTIONS: Exclude<Action, "auto">[] = ["stand", "talk", "walk", "run", "jump", "sit", "dance", "wave", "laugh", "cry", "angry", "clap", "point", "namaste", "thumbsup", "think", "bow", "cheer", "shrug"];
 
@@ -20,6 +23,7 @@ export function photoMotion(p: Pose): { x: number; y: number; r: number } {
   }
 }
 export function photoShapes(d: PhotoDef, p: Pose): Shape[] {
+  if (d.rig) return rigShapes(d.key, d.rig, p, d.hgt ?? 330);
   const H = d.hgt ?? 330, W = (d.w / d.h) * H, m = photoMotion(p);
   return [{ t: "img", k: d.key, u: 0, v: 0, pw: d.w, ph: d.h, x: -W / 2, y: -H, w: W, h: H, e: m.x, f: m.y, r: m.r, s: 1 }];
 }

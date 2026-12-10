@@ -17,3 +17,6 @@ export function atlasImage(k: string): SkImage | null {
   }
   return null;
 }
+
+/** মেমরিতে তৈরি ছবি (যেমন রিগ-পরীক্ষার অংশ-অ্যাটলাস) নামে বসানো */
+export function putAtlasImage(k: string, im: SkImage) { cache.set(k, im); subs.forEach((f) => f()); }
