@@ -83,8 +83,13 @@ export default function JarvisScreen({ onBack, onNav, onStory, onNewProject, onO
     if (!StudioExport) return add({ who: "jarvis", text: "ভয়েস শোনা শুধু ইনস্টল করা APK-তে চলে। এখানে লিখে নির্দেশ দিন।" });
     if (Platform.OS === "android") { const g = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO); if (g !== PermissionsAndroid.RESULTS.GRANTED) { add({ who: "jarvis", text: g === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN ? "মাইক্রোফোনের অনুমতি বন্ধ করা আছে। ফোনের সেটিংস → অ্যাপ → Bengali Cartoon Studio → অনুমতি → মাইক্রোফোন চালু করুন। অথবা লিখে নির্দেশ দিন।" : "মাইক্রোফোনের অনুমতি ছাড়া ভয়েস শুনতে পারব না। অনুমতি দিন, অথবা লিখে নির্দেশ দিন।" }); if (g === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) Linking.openSettings().catch(() => {}); return; } }
     Speech.stop(); setMode("listening");
-    try { const alts: string[] = JSON.parse(await StudioExport.listen(lang)); await handle(alts); }
-    catch (e: any) { setMode("idle"); add({ who: "jarvis", text: String(e?.message ?? e) }); }
+    const tries = lang === "bn-IN" ? ["bn-IN", "bn-BD", "bn"] : [lang]; let lastErr = "";
+    for (const L of tries) {
+      try { const alts: string[] = JSON.parse(await StudioExport.listen(L)); await handle(alts); return; }
+      catch (e: any) { lastErr = String(e?.message ?? e); if (!lastErr.includes("সমর্থিত নয়")) break; }
+    }
+    setMode("idle");
+    add({ who: "jarvis", text: lastErr.includes("সমর্থিত নয়") ? "আপনার ফোনের Google ভয়েস-সেবায় বাংলা বসানো নেই। ঠিক করতে: ফোনের Settings → Google → (Apps) → Google অ্যাপের Settings → Voice → Languages-এ \"বাংলা (ভারত)\" যোগ করুন ও অফলাইন প্যাক নামান। না হলে আপাতত লিখে নির্দেশ দিন, লেখা সবসময় কাজ করে।" : lastErr });
   };
 
   // ---- হলোগ্রাফিক রিং ----
