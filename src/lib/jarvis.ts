@@ -8,11 +8,12 @@ export type Action =
   | { t: "openProject"; id: string; name: string }
   | { t: "deleteProject"; id: string; name: string }   // অনুমতি লাগে
   | { t: "shareProject"; id: string; name: string }    // অনুমতি লাগে
+  | { t: "changeReq"; text: string }                     // নতুন-ফিচারের অনুরোধ লিখে অনুমোদন; অনুমতি লাগে, অ্যাপের কোড বদলায় না
   | { t: "selfdev"; op: "backup" | "health" | "update" | "restore" }; // restore-এ অনুমতি লাগে; বাকিগুলো কিছু মোছে/বদলায় না
 export type Ctx = { projects: { id: string; name: string }[] };
 export type Result = { reply: string; action?: Action; ask?: Action; kind: "action" | "ask" | "info" | "unknown" | "greet" | "help" };
 
-export const NEEDS_CONSENT = (a: Action) => a.t === "deleteProject" || a.t === "shareProject" || (a.t === "selfdev" && a.op === "restore");
+export const NEEDS_CONSENT = (a: Action) => a.t === "deleteProject" || a.t === "shareProject" || (a.t === "selfdev" && a.op === "restore") || a.t === "changeReq";
 
 const norm = (s: string) => s.toLowerCase().replace(/[।,?!.:;"“”'’‘()\[\]{}\-–—_/\\|*]+/g, " ").replace(/\s+/g, " ").trim();
 const tokens = (s: string) => norm(s).split(" ").filter(Boolean);
@@ -72,6 +73,12 @@ export function parseCommand(raw: string, ctx: Ctx): Result {
     return { reply: `"${proj.name}" প্রজেক্টের ফাইল শেয়ার-মেনুতে খুলব। এটা অন্য অ্যাপে যেতে পারে। অনুমতি দিচ্ছেন? "হ্যাঁ" বা "না" বলুন।`, ask: { t: "shareProject", id: proj.id, name: proj.name }, kind: "ask" };
   }
 
+  // ---- নতুন ফিচারের অনুরোধ: লিখে রাখে ও (আপনার "হ্যাঁ"-তে) অনুমোদন করে। কোড নিজে লেখে না; লেখে ডেভেলপমেন্ট-সেশন (এই চ্যাট)
+  if (has("নতুন ফিচার", "ফিচার যোগ", "ফিচার বানাও", "ফিচার চাই", "feature add", "add feature", "new feature", "add a feature")) {
+    const k = text.search(/[:：]/u), body = (k >= 0 ? text.slice(k + 1) : text.replace(/.*(?:ফিচার(?:\s*যোগ)?(?:\s*করো|\s*করুন|\s*বানাও)?|feature)/iu, "")).trim();
+    if (body.length < 6) return { reply: "কোন ফিচার চান? যেমন বলুন: নতুন ফিচার, ৩D-তে নাচ যোগ করো।", kind: "unknown" };
+    return { reply: `"${body.slice(0, 120)}" — এই ফিচারের অনুরোধ লিখে রেখে অনুমোদন করব। এতে অ্যাপে কিছু বদলাবে না, কোড আমি নিজে লিখি না। অনুমোদন দিলে ডেভেলপমেন্ট-সেশনে এটা নিয়ে ব্যাকআপ, কোড, টেস্ট ও বিল্ড হবে। অনুমতি দিচ্ছেন? "হ্যাঁ" বললে করব, "না" বললে কিছুই সংরক্ষণ করব না।`, ask: { t: "changeReq", text: body.slice(0, 600) }, kind: "ask" };
+  }
   // ---- নিজের অ্যাপের সেবা: মুখে বললেই কাজ হয়। পুনরুদ্ধারে অনুমতি লাগে; আমি অ্যাপের কোড বদলাই না, APK ইনস্টল করি না
   if (has("পুনরুদ্ধার", "রিস্টোর", "restore", "রোলব্যাক", "rollback")) return { reply: "সর্বশেষ ব্যাকআপ থেকে প্রজেক্ট ও নিজের ছবির চরিত্রের ফাইল ফিরিয়ে আনব। আগে বর্তমান অবস্থার আলাদা ব্যাকআপ নেব, ব্যর্থ হলে নিজে ফিরে যাব, কিছু মুছব না। অনুমতি দিচ্ছেন? \"হ্যাঁ\" বললে করব, \"না\" বললে কিছুই হবে না।", ask: { t: "selfdev", op: "restore" }, kind: "ask" };
   if (has("ব্যাকআপ", "backup")) return { reply: "ব্যাকআপ নিচ্ছি।", action: { t: "selfdev", op: "backup" }, kind: "action" };

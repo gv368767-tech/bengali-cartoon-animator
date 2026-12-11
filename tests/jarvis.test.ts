@@ -54,6 +54,8 @@ for (const s of SAMPLE_STORIES) { const pl = planStory(s.text); assert.ok(pl.sce
 { const cx = { projects: [] }, want = (s: string, op: string) => { const r = parseCommand(s, cx); assert.equal(r.kind, "action", s); assert.deepEqual(r.action, { t: "selfdev", op }, s); assert.ok(!r.ask); };
   want("ব্যাকআপ নাও", "backup"); want("জার্ভিস অ্যাপের আপডেট আছে কি", "update"); want("health check", "health"); want("স্বাস্থ্য পরীক্ষা করো", "health");
   const rs = parseCommand("ব্যাকআপ থেকে পুনরুদ্ধার করো", cx); assert.equal(rs.kind, "ask"); assert.ok(rs.ask && NEEDS_CONSENT(rs.ask) && !rs.action, "পুনরুদ্ধার অনুমতি ছাড়া চলবে না");
+  const fr = parseCommand("জার্ভিস নতুন ফিচার যোগ করো: ৩D-তে নাচ", cx); assert.equal(fr.kind, "ask"); assert.ok(fr.ask && fr.ask.t === "changeReq" && fr.ask.text.includes("নাচ") && NEEDS_CONSENT(fr.ask) && !fr.action, "ফিচার-অনুরোধ অনুমতি ছাড়া চলবে না");
+  assert.equal(parseCommand("নতুন ফিচার", cx).kind, "unknown"); assert.equal(parseCommand("add feature: dance in 3d viewer", cx).ask?.t, "changeReq");
   assert.deepEqual(parseCommand("অ্যাপ-সেবা খোল", cx).action, { t: "nav", to: "selfdev" }); }
 console.log("✅ JARVIS টেস্ট পাস");
 void ({} as Action);

@@ -10,7 +10,7 @@ import { Action, NEEDS_CONSENT, Screen, confirmAnswer, parseBest, parseCommand }
 import { deleteMovie, listMovies, loadMovie } from "../lib/storage";
 import { packProject } from "../lib/projectFile";
 import { APP_INFO, ROOT, expoFs } from "../selfdev/runtime";
-import { addHistory, checkUpdate, createBackup, listBackups, parseReleases, restoreBackup, runHealth } from "../selfdev/core";
+import { addHistory, planChange, saveChange, transition, checkUpdate, createBackup, listBackups, parseReleases, restoreBackup, runHealth } from "../selfdev/core";
 
 type Mode = "idle" | "listening" | "thinking" | "speaking";
 type Msg = { who: "me" | "jarvis"; text: string };
@@ -46,6 +46,7 @@ export default function JarvisScreen({ onBack, onNav, onStory, onNewProject, onO
   const exec = async (a: Action, confirmed = false) => {
     if (NEEDS_CONSENT(a) && !confirmed) throw new Error("অনুমতি ছাড়া এই কাজ করা যাবে না");
     switch (a.t) {
+      case "changeReq": { if (!confirmed) throw new Error("অনুমতি ছাড়া অনুরোধ অনুমোদন করা যাবে না"); const c = planChange(a.text.slice(0, 70), a.text); await saveChange(expoFs, ROOT, transition(c, "approved", true)); return say(`অনুরোধ সংরক্ষিত ও অনুমোদিত। প্রভাবিত অংশ: ${c.area.join(", ")}। অ্যাপে কিছু বদলায়নি। এবার ডেভেলপমেন্ট-সেশনে আমাকে বলুন, কাজটা করে নতুন APK দেব।`); }
       case "selfdev": {
         if (a.op === "backup") { const m = await createBackup(expoFs, ROOT, APP_INFO, "manual"); return say(`ব্যাকআপ নেওয়া ও যাচাই হয়েছে। ${m.files.length}টি ফাইল সুরক্ষিত।`); }
         if (a.op === "health") { const h = await runHealth(expoFs, ROOT, APP_INFO), bad = h.items.filter((i) => i.status !== "ok"); return say(bad.length ? `${h.ok}টি ঠিক, ${bad.length}টিতে সমস্যা: ${bad.slice(0, 3).map((i) => i.label + " — " + i.detail).join("; ")}` : "সব ঠিক আছে। কোনো সমস্যা পাইনি।"); }
