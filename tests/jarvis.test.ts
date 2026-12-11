@@ -51,7 +51,9 @@ assert.equal(act("হ্যালো জার্ভিস").kind, "greet"); ass
 
 // নমুনা গল্পগুলো সত্যিই গল্প-মেকারে কাজ করে
 for (const s of SAMPLE_STORIES) { const pl = planStory(s.text); assert.ok(pl.scenes.length >= 1 && pl.chars.length >= 1, s.title); }
-{ const r1 = parseCommand("ব্যাকআপ নাও", { projects: [] }), r2 = parseCommand("জার্ভিস অ্যাপের আপডেট আছে কি", { projects: [] }), r3 = parseCommand("health check", { projects: [] });
-  for (const r of [r1, r2, r3]) { assert.equal(r.kind, "action"); assert.deepEqual(r.action, { t: "nav", to: "selfdev" }); assert.ok(!r.ask); } }
+{ const cx = { projects: [] }, want = (s: string, op: string) => { const r = parseCommand(s, cx); assert.equal(r.kind, "action", s); assert.deepEqual(r.action, { t: "selfdev", op }, s); assert.ok(!r.ask); };
+  want("ব্যাকআপ নাও", "backup"); want("জার্ভিস অ্যাপের আপডেট আছে কি", "update"); want("health check", "health"); want("স্বাস্থ্য পরীক্ষা করো", "health");
+  const rs = parseCommand("ব্যাকআপ থেকে পুনরুদ্ধার করো", cx); assert.equal(rs.kind, "ask"); assert.ok(rs.ask && NEEDS_CONSENT(rs.ask) && !rs.action, "পুনরুদ্ধার অনুমতি ছাড়া চলবে না");
+  assert.deepEqual(parseCommand("অ্যাপ-সেবা খোল", cx).action, { t: "nav", to: "selfdev" }); }
 console.log("✅ JARVIS টেস্ট পাস");
 void ({} as Action);

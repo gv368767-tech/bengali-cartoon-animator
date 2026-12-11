@@ -10,7 +10,7 @@ import { atlasImage, onSpriteLoaded } from "../art/spriteImages";
 import { analyse } from "./RigLabScreen";
 import { buildChar3D } from "../lib3d/mesh3d";
 import type { Char3D } from "../lib3d/mesh3d";
-import { WALK_PERIOD, drawList, litColors, project, skinMatrices, skinMesh, standPose, walkPose } from "../lib3d/skin3d";
+import { WALK_PERIOD, drawList, litColors, project, skinMatrices, skinMesh, standPose, walkPose, runPose } from "../lib3d/skin3d";
 import { buildGlb } from "../lib3d/glb";
 
 const BUNDLED = [{ key: "ub_chele", name: "ছেলে" }, { key: "ub_meye", name: "মেয়ে" }, { key: "ub_dadu", name: "দাদু" }];
@@ -25,7 +25,7 @@ const Chip = ({ on, label, onPress, color }: { on: boolean; label: string; onPre
 export default function Char3DScreen({ onBack }: { onBack: () => void }) {
   const { width } = useWindowDimensions(), cw = width - 32, ch = Math.min(480, Math.round(cw * 1.3));
   const [src, setSrc] = useState("ub_chele"), [tick, setTick] = useState(0), [model, setModel] = useState<Char3D | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
-  const [yaw, setYaw] = useState(0), [pitch, setPitch] = useState(0), [spin, setSpin] = useState(false), [gray, setGray] = useState(false), [walk, setWalk] = useState(false), [bones, setBones] = useState(false), [useTex, setUseTex] = useState(true), [t, setT] = useState(0);
+  const [yaw, setYaw] = useState(0), [pitch, setPitch] = useState(0), [spin, setSpin] = useState(false), [gray, setGray] = useState(false), [walk, setWalk] = useState(false), [run, setRun] = useState(false), [bones, setBones] = useState(false), [useTex, setUseTex] = useState(true), [t, setT] = useState(0);
   const loadedFor = useRef(""), dragRef = useRef({ yaw: 0, pitch: 0 });
   useEffect(() => { dragRef.current = { yaw, pitch }; }, [yaw, pitch]);
   useEffect(() => onSpriteLoaded(() => setTick((n) => n + 1)), []);
@@ -41,7 +41,7 @@ export default function Char3DScreen({ onBack }: { onBack: () => void }) {
     const r = await DocumentPicker.getDocumentAsync({ type: ["image/png", "image/jpeg", "image/jpg"], copyToCacheDirectory: true }); if (r.canceled || !r.assets?.[0]) return;
     try { const d = await Skia.Data.fromURI(r.assets[0].uri), im = Skia.Image.MakeImageFromEncoded(d); if (!im) throw new Error("ছবিটি পড়া যায়নি। PNG বা JPG দিন।"); loadedFor.current = "picked"; setSrc("picked"); make(im); } catch (e: any) { setErr(String(e?.message ?? e)); }
   };
-  useEffect(() => { if (!walk && !spin) return; const id = setInterval(() => { if (walk) setT((x) => (x + 0.07) % WALK_PERIOD); if (spin) setYaw((y) => (y + 6) % 360); }, 80); return () => clearInterval(id); }, [walk, spin]);
+  useEffect(() => { if (!walk && !run && !spin) return; const id = setInterval(() => { if (walk || run) setT((x) => (x + (run ? 0.1 : 0.07)) % WALK_PERIOD); if (spin) setYaw((y) => (y + 6) % 360); }, 80); return () => clearInterval(id); }, [walk, run, spin]);
 
   // সরল টান: শেষ অবস্থান মনে রেখে ঘোরানো
   const last = useRef({ x: 0, y: 0 });
@@ -55,13 +55,13 @@ export default function Char3DScreen({ onBack }: { onBack: () => void }) {
   const texMode = useTex && !gray && !!texImg;
   const frame = useMemo(() => {
     if (!model) return null; const m = model, nV = m.pos.length / 3, P = new Float32Array(nV * 3), N = new Float32Array(nV * 3), sx = new Float32Array(nV), sy = new Float32Array(nV), sz = new Float32Array(nV);
-    const pose = walk ? walkPose(t, m.heightM) : standPose(), { skin, world } = skinMatrices(m, pose); skinMesh(m, skin, P, N); project(m, P, { yaw, pitch, w: cw, h: ch }, sx, sy, sz);
+    const pose = run ? runPose(t, m.heightM) : walk ? walkPose(t, m.heightM) : standPose(), { skin, world } = skinMatrices(m, pose); skinMesh(m, skin, P, N); project(m, P, { yaw, pitch, w: cw, h: ch }, sx, sy, sz);
     const tm = useTex && !gray; const col = litColors(m, N, gray || tm), dl = drawList(m, sx, sy, sz); const texPts = tm ? new Array(nV) : null; if (texPts) for (let v = 0; v < nV; v++) texPts[v] = vec(m.uv[v * 2] * m.tex.w, m.uv[v * 2 + 1] * m.tex.h);
     const verts = new Array(nV), colors = new Array(nV); for (let v = 0; v < nV; v++) { verts[v] = vec(sx[v], sy[v]); const g = tm ? Math.min(255, Math.round(col[v * 3] * 1.27)) : 0; colors[v] = tm ? "#" + HEX[g] + HEX[g] + HEX[g] : "#" + HEX[col[v * 3]] + HEX[col[v * 3 + 1]] + HEX[col[v * 3 + 2]]; }
     const idx = Array.from(dl.idx.subarray(0, dl.n));
     let jp: { x: number; y: number }[] = []; if (bones) { const J = new Float32Array(m.joints.length * 3), jx = new Float32Array(m.joints.length), jy = new Float32Array(m.joints.length), jz = new Float32Array(m.joints.length); m.joints.forEach((_, j) => { J[j * 3] = world[j][12]; J[j * 3 + 1] = world[j][13]; J[j * 3 + 2] = world[j][14]; }); project(m, J, { yaw, pitch, w: cw, h: ch }, jx, jy, jz); jp = m.joints.map((_, j) => ({ x: jx[j], y: jy[j] })); }
     return { verts, colors, idx, jp, texPts };
-  }, [model, yaw, pitch, gray, walk, t, bones, cw, ch, useTex, texImg]);
+  }, [model, yaw, pitch, gray, walk, run, t, bones, cw, ch, useTex, texImg]);
 
   const exportGlb = () => Alert.alert("GLB এক্সপোর্ট", "3D মডেলের GLB ফাইল তৈরি করে শেয়ার-মেনু খুলব। শুধু আপনি বাছা অ্যাপে যাবে। এগোব?", [{ text: "না", style: "cancel" }, { text: "হ্যাঁ", onPress: async () => {
     if (!model) return; try { setMsg("GLB তৈরি হচ্ছে…"); const glb = buildGlb(model), uri = (FileSystem.cacheDirectory ?? "") + "character3d.glb"; await FileSystem.writeAsStringAsync(uri, toBase64(glb), { encoding: FileSystem.EncodingType.Base64 });
@@ -91,10 +91,10 @@ export default function Char3DScreen({ onBack }: { onBack: () => void }) {
         </View>
         <View style={s.wrap}>
           <Chip on={!gray} label="🎨 রঙিন" onPress={() => setGray(false)} /><Chip on={gray} label="⬜ ধূসর মডেল" onPress={() => setGray(true)} /><Chip on={useTex} label="🖼 টেক্সচার" onPress={() => setUseTex((v) => !v)} />
-          <Chip on={walk} label="🚶 হাঁটা" onPress={() => setWalk((v) => !v)} color={C.teal} /><Chip on={bones} label="🦴 হাড়-জয়েন্ট" onPress={() => setBones((v) => !v)} />
+          <Chip on={walk} label="🚶 হাঁটা" onPress={() => { setWalk((v) => !v); setRun(false); }} color={C.teal} /><Chip on={run} label="🏃 দৌড়" onPress={() => { setRun((v) => !v); setWalk(false); }} color={C.teal} /><Chip on={bones} label="🦴 হাড়-জয়েন্ট" onPress={() => setBones((v) => !v)} />
         </View>
         <TouchableOpacity disabled={!model} onPress={exportGlb} style={[s.btn, !model && { opacity: 0.4 }]}><Text style={{ color: "#111", fontWeight: "800" }}>📦 GLB এক্সপোর্ট (Blender ইত্যাদিতে খোলে)</Text></TouchableOpacity>
-        <View style={s.note}><Text style={s.dim}>কিছু দেখা না গেলে বা কালো এলে "🖼 টেক্সচার" বন্ধ করুন। সত্য: এটি আসল 3D মেশ (ভার্টেক্স, ত্রিভুজ), ১৬-জয়েন্ট কঙ্কাল ও স্কিনিং, কোনো AI নয়। ছবিতে যা দেখা যায় না সেই পিছন-পাশ অনুমানে বানানো (হাল্কা ঝাপসা রং)। আলো মডেলে বসানো, তাই ঘোরালে আলো সঙ্গে ঘোরে। ঘন-ঘন ঘোরালে ধীর লাগতে পারে। পাশের মুখে রঙের টানা দাগ থাকতে পারে। IK, দৌড়/লাফ/নাচ/বসা, লিপ-সিঙ্ক, পলক ও টাইমলাইন এখনও নেই। ফোনে এখনও পরীক্ষা হয়নি।</Text></View>
+        <View style={s.note}><Text style={s.dim}>কিছু দেখা না গেলে বা কালো এলে "🖼 টেক্সচার" বন্ধ করুন। সত্য: এটি আসল 3D মেশ (ভার্টেক্স, ত্রিভুজ), ১৬-জয়েন্ট কঙ্কাল ও স্কিনিং, কোনো AI নয়। ছবিতে যা দেখা যায় না সেই পিছন-পাশ অনুমানে বানানো (হাল্কা ঝাপসা রং)। আলো মডেলে বসানো, তাই ঘোরালে আলো সঙ্গে ঘোরে। ঘন-ঘন ঘোরালে ধীর লাগতে পারে। পাশের মুখে রঙের টানা দাগ থাকতে পারে। GLB-তে এখনও শুধু হাঁটার অ্যানিমেশন যায় (দৌড় শুধু পর্দায়)। IK, লাফ/নাচ/বসা, লিপ-সিঙ্ক, পলক ও টাইমলাইন এখনও নেই। ফোনে এখনও পরীক্ষা হয়নি।</Text></View>
       </ScrollView>
     </View>
   );

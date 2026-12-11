@@ -71,7 +71,7 @@ export default function App() {
         : vid ? <VideoCartoonScreen onBack={() => setVid(false)} onOpen={(m) => { setVid(false); setMovie(m); }} />
         : demo ? <DemoScreen onBack={() => setDemo(false)} />
         : lib ? <LibraryScreen onBack={() => setLib(false)} />
-        : <HomeScreen onOpen={setMovie} onLibrary={() => setLib(true)} onDemo={() => setDemo(true)} onVideo={() => setVid(true)} onStory={() => setStory(true)} onHandDraw={() => setHand(true)} onJarvis={() => setJv(true)} onYouTube={() => setYt(true)} onRigLab={() => setRigLab(true)} on3D={() => setC3d(true)} onSelfDev={() => setSd(true)} />}
+        : <HomeScreen onOpen={setMovie} onLibrary={() => setLib(true)} onDemo={() => setDemo(true)} onVideo={() => setVid(true)} onStory={() => setStory(true)} onHandDraw={() => setHand(true)} onJarvis={() => setJv(true)} onYouTube={() => setYt(true)} onRigLab={() => setRigLab(true)} on3D={() => setC3d(true)} />}
     </></Boundary>
   );
 }

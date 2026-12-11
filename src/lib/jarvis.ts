@@ -7,11 +7,12 @@ export type Action =
   | { t: "newProject"; name: string }
   | { t: "openProject"; id: string; name: string }
   | { t: "deleteProject"; id: string; name: string }   // অনুমতি লাগে
-  | { t: "shareProject"; id: string; name: string };   // অনুমতি লাগে
+  | { t: "shareProject"; id: string; name: string }    // অনুমতি লাগে
+  | { t: "selfdev"; op: "backup" | "health" | "update" | "restore" }; // restore-এ অনুমতি লাগে; বাকিগুলো কিছু মোছে/বদলায় না
 export type Ctx = { projects: { id: string; name: string }[] };
 export type Result = { reply: string; action?: Action; ask?: Action; kind: "action" | "ask" | "info" | "unknown" | "greet" | "help" };
 
-export const NEEDS_CONSENT = (a: Action) => a.t === "deleteProject" || a.t === "shareProject";
+export const NEEDS_CONSENT = (a: Action) => a.t === "deleteProject" || a.t === "shareProject" || (a.t === "selfdev" && a.op === "restore");
 
 const norm = (s: string) => s.toLowerCase().replace(/[।,?!.:;"“”'’‘()\[\]{}\-–—_/\\|*]+/g, " ").replace(/\s+/g, " ").trim();
 const tokens = (s: string) => norm(s).split(" ").filter(Boolean);
@@ -71,10 +72,12 @@ export function parseCommand(raw: string, ctx: Ctx): Result {
     return { reply: `"${proj.name}" প্রজেক্টের ফাইল শেয়ার-মেনুতে খুলব। এটা অন্য অ্যাপে যেতে পারে। অনুমতি দিচ্ছেন? "হ্যাঁ" বা "না" বলুন।`, ask: { t: "shareProject", id: proj.id, name: proj.name }, kind: "ask" };
   }
 
-  // ---- নিজের অ্যাপের সেবা: স্বাস্থ্য-পরীক্ষা, ব্যাকআপ/পুনরুদ্ধার, আপডেট, পরিবর্তনের অনুরোধ, ইতিহাস (শুধু স্ক্রিন খোলে; প্রতিটি ঝুঁকির কাজে স্ক্রিনে অনুমতি লাগে)
-  if (has("স্বাস্থ্য পরীক্ষা", "হেলথ", "health check", "ব্যাকআপ", "backup", "আপডেট", "update", "রোলব্যাক", "rollback", "পরিবর্তনের অনুরোধ", "change request", "ক্র্যাশ", "crash", "অ্যাপের ইতিহাস", "self dev", "selfdev", "নিজের অ্যাপ")) {
-    return { reply: "অ্যাপ-সেবা খুলছি: স্বাস্থ্য-পরীক্ষা, ব্যাকআপ-পুনরুদ্ধার, আপডেট-পরীক্ষা, পরিবর্তনের অনুরোধ ও ইতিহাস। পুনরুদ্ধার, মোছা বা শেয়ারের আগে আপনার অনুমতি চাইব। আমি নিজে অ্যাপের কোড বদলাই না বা APK ইনস্টল করি না।", action: { t: "nav", to: "selfdev" }, kind: "action" };
-  }
+  // ---- নিজের অ্যাপের সেবা: মুখে বললেই কাজ হয়। পুনরুদ্ধারে অনুমতি লাগে; আমি অ্যাপের কোড বদলাই না, APK ইনস্টল করি না
+  if (has("পুনরুদ্ধার", "রিস্টোর", "restore", "রোলব্যাক", "rollback")) return { reply: "সর্বশেষ ব্যাকআপ থেকে প্রজেক্ট ও নিজের ছবির চরিত্রের ফাইল ফিরিয়ে আনব। আগে বর্তমান অবস্থার আলাদা ব্যাকআপ নেব, ব্যর্থ হলে নিজে ফিরে যাব, কিছু মুছব না। অনুমতি দিচ্ছেন? \"হ্যাঁ\" বললে করব, \"না\" বললে কিছুই হবে না।", ask: { t: "selfdev", op: "restore" }, kind: "ask" };
+  if (has("ব্যাকআপ", "backup")) return { reply: "ব্যাকআপ নিচ্ছি।", action: { t: "selfdev", op: "backup" }, kind: "action" };
+  if (has("স্বাস্থ্য পরীক্ষা", "হেলথ", "health check", "ক্র্যাশ", "crash", "সমস্যা আছে কি", "বাগ")) return { reply: "অ্যাপের স্বাস্থ্য-পরীক্ষা করছি।", action: { t: "selfdev", op: "health" }, kind: "action" };
+  if (has("আপডেট", "update", "নতুন সংস্করণ", "নতুন ভার্সন")) return { reply: "নতুন সংস্করণ আছে কি দেখছি।", action: { t: "selfdev", op: "update" }, kind: "action" };
+  if (has("অ্যাপ-সেবা", "অ্যাপ সেবা", "পরিবর্তনের অনুরোধ", "change request", "অ্যাপের ইতিহাস", "self dev", "selfdev", "নিজের অ্যাপ")) return { reply: "অ্যাপ-সেবার পর্দা খুলছি।", action: { t: "nav", to: "selfdev" }, kind: "action" };
 
   // ---- ইউটিউব: ম্যানেজার-স্ক্রিন খোলে। আপলোড/পরিবর্তন JARVIS নিজে করে না; স্ক্রিনে স্পষ্ট অনুমতি লাগে ----
   if (has("ইউটিউব", "youtube", "আপলোড", "upload", "থাম্বনেইল", "থাম্বনেল", "thumbnail", "সাবস্ক্রাইবার", "subscriber", "চ্যানেল", "channel", "কমেন্ট", "comment", "analytics", "শর্টস", "shorts", "ভিডিও আইডিয়া", "video idea")) {

@@ -28,6 +28,18 @@ export function walkPose(t: number, heightM = 1.2): Pose {
   p.rootT = [0, 0.012 * heightM * Math.cos(2 * ph), 0];
   return p;
 }
+export const RUN_PERIOD = 0.5; // t∈[0,1) এ ২ পূর্ণ ধাপ-চক্র, তাই লুপ মসৃণ
+/** দৌড়: বড় পা-হাতের দোল, ভাঁজ-করা কনুই, সামনে ঝোঁকা, প্রতি চক্রে শূন্যে ওঠা */
+export function runPose(t: number, heightM = 1.2): Pose {
+  const ph = (2 * Math.PI * t) / RUN_PERIOD, s = Math.sin(ph), p = restPose(), set = (j: keyof typeof J, q: Q) => { p.q[J[j]] = q; };
+  set("hipL", qAxis("x", -45 * s)); set("hipR", qAxis("x", 45 * s));
+  set("kneeL", qAxis("x", 18 + 80 * Math.max(0, Math.cos(ph)))); set("kneeR", qAxis("x", 18 + 80 * Math.max(0, -Math.cos(ph))));
+  set("shoulderL", qAxis("x", 48 * s)); set("shoulderR", qAxis("x", -48 * s));
+  set("elbowL", qAxis("x", -(75 + 15 * s))); set("elbowR", qAxis("x", -(75 - 15 * s)));
+  set("hips", qAxis("y", 7 * s)); set("spine", qAxis("x", 11)); set("neck", qAxis("y", -4 * s));
+  p.rootT = [0, 0.03 * heightM * (0.5 + 0.5 * Math.cos(2 * ph)), 0];
+  return p;
+}
 export const standPose = restPose;
 
 /** কঙ্কালের বিশ্ব-ম্যাট্রিক্স ও স্কিন-ম্যাট্রিক্স (S = M · bind⁻¹) */

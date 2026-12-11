@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { autoRigDiag } from "../src/lib/autoRig";
 import { J, JOINT_NAMES, PIECES, buildChar3D } from "../src/lib3d/mesh3d";
-import { project, skinMatrices, skinMesh, standPose, walkPose, drawList, litColors } from "../src/lib3d/skin3d";
+import { RUN_PERIOD, runPose, project, skinMatrices, skinMesh, standPose, walkPose, drawList, litColors } from "../src/lib3d/skin3d";
 import { buildGlb, encodePng, GLB_FRAMES } from "../src/lib3d/glb";
 
 const FX: Record<string, [number, number]> = { rig_chele: [182, 546], rig_meye: [184, 495] };
@@ -57,6 +57,11 @@ for (const name of ["rig_chele", "rig_meye"]) {
   const tm = maxMove(torso), lm = maxMove(c.pieceRanges[4]);
   assert.ok(lm > 1.5 * tm && lm > 0.1 * c.heightM, `পা ${lm.toFixed(3)} বনাম ধড় ${tm.toFixed(3)}`);
 
+  // ৫ক) দৌড়: পা-হাতের দোল হাঁটার চেয়ে বড়, উল্টো-উল্টো, সসীম, মাটির নিচে নামে না, লুপ মসৃণ
+  { const q1 = RUN_PERIOD * 0.25, q3 = RUN_PERIOD * 0.75, r1 = runPose(q1, c.heightM), r3 = runPose(q3, c.heightM), dr = (jn: keyof typeof J) => zOf(r1, jn) - zOf(r3, jn);
+    assert.ok(Math.abs(dr("footL")) > 1.3 * Math.abs(dz("footL")), "দৌড়ে পা-দোল বড় হতে হবে"); assert.ok(dr("footL") * dr("footR") < 0); assert.ok(dr("handL") * dr("footL") < 0);
+    let mY = Infinity; for (let f = 0; f < 12; f++) { skinMesh(c, skinMatrices(c, runPose(f / 12, c.heightM)).skin, P, N); for (let v = 0; v < nV; v++) { assert.ok(Number.isFinite(P[v * 3 + 1])); mY = Math.min(mY, P[v * 3 + 1]); } } assert.ok(mY > yl - 0.12 * c.heightM, "দৌড়ে পা মাটির নিচে");
+    const a = runPose(0, c.heightM), b2 = runPose(1.0, c.heightM); for (let j = 0; j < 16; j++) for (let k = 0; k < 4; k++) assert.ok(Math.abs(a.q[j][k] - b2.q[j][k]) < 1e-9, "লুপ জোড় মেলেনি"); }
   // ৬) ঘোরানো (৩৬০°): ক্যামেরা ঘোরালে সামনে ও পিছনের দেখা-ত্রিভুজ ভিন্ন, দুই ভিউয়েই কিছু আঁকা হয়
   const sx = new Float32Array(nV), sy = new Float32Array(nV), sz = new Float32Array(nV); skinMesh(c, skinMatrices(c, standPose()).skin, P, N);
   const counts: number[] = []; for (const yaw of [0, 90, 180, 270]) { project(c, P, { yaw, pitch: 0, w: 300, h: 420 }, sx, sy, sz); const dl = drawList(c, sx, sy, sz); counts.push(dl.n / 3); assert.ok(dl.n > 3000, `yaw ${yaw}: আঁকার ত্রিভুজ কম`); }
