@@ -25,7 +25,7 @@ const Chip = ({ on, label, onPress, color }: { on: boolean; label: string; onPre
 export default function Char3DScreen({ onBack }: { onBack: () => void }) {
   const { width } = useWindowDimensions(), cw = width - 32, ch = Math.min(480, Math.round(cw * 1.3));
   const [src, setSrc] = useState("ub_chele"), [tick, setTick] = useState(0), [model, setModel] = useState<Char3D | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
-  const [yaw, setYaw] = useState(0), [pitch, setPitch] = useState(0), [spin, setSpin] = useState(false), [gray, setGray] = useState(false), [walk, setWalk] = useState(false), [bones, setBones] = useState(false), [t, setT] = useState(0);
+  const [yaw, setYaw] = useState(0), [pitch, setPitch] = useState(0), [spin, setSpin] = useState(false), [gray, setGray] = useState(false), [walk, setWalk] = useState(false), [bones, setBones] = useState(false), [useTex, setUseTex] = useState(true), [t, setT] = useState(0);
   const loadedFor = useRef(""), dragRef = useRef({ yaw: 0, pitch: 0 });
   useEffect(() => { dragRef.current = { yaw, pitch }; }, [yaw, pitch]);
   useEffect(() => onSpriteLoaded(() => setTick((n) => n + 1)), []);

@@ -47,7 +47,7 @@ export function buildGlb(c: Char3D, png?: Uint8Array): Uint8Array {
   const ibm = new Float32Array(nJ * 16); for (let j = 0; j < nJ; j++) { ibm[j * 16] = ibm[j * 16 + 5] = ibm[j * 16 + 10] = ibm[j * 16 + 15] = 1; ibm[j * 16 + 12] = -c.joints[j].pos[0]; ibm[j * 16 + 13] = -c.joints[j].pos[1]; ibm[j * 16 + 14] = -c.joints[j].pos[2]; }
   const aIbm = addAcc(ibm, 5126, "MAT4", nJ);
   // ---- অ্যানিমেশন (লুপ: শেষ ফ্রেম = প্রথম ফ্রেম)
-  const N = GLB_FRAMES + 1, times = new Float32Array(N), poses = []; for (let f = 0; f < N; f++) { times[f] = f / GLB_FRAMES; poses.push(walkPose(f === GLB_FRAMES ? 0 : f / GLB_FRAMES, c.heightM)); }
+  const N = GLB_FRAMES + 1, times = new Float32Array(N), poses: ReturnType<typeof walkPose>[] = []; for (let f = 0; f < N; f++) { times[f] = f / GLB_FRAMES; poses.push(walkPose(f === GLB_FRAMES ? 0 : f / GLB_FRAMES, c.heightM)); }
   const aT = addAcc(times, 5126, "SCALAR", N, undefined, [[0], [times[N - 1]]]);
   const samplers: any[] = [], channels: any[] = [];
   for (let j = 0; j < nJ; j++) { const r = new Float32Array(N * 4); let moves = false;
