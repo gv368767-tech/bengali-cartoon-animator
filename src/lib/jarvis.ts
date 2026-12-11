@@ -1,6 +1,6 @@
 // JARVIS: বাংলা+ইংরেজি কমান্ড বোঝা (অফলাইন, নিয়ম-ভিত্তিক — কোনো ক্লাউড AI নয়)।
 // নিরাপত্তা-নিয়ম: মোছা ও শেয়ার করার কাজ কখনো সরাসরি হয় না — আগে "ask" (হ্যাঁ/না) লাগে।
-export type Screen = "story" | "hand" | "video" | "library" | "demo" | "home" | "youtube";
+export type Screen = "story" | "hand" | "video" | "library" | "demo" | "home" | "youtube" | "selfdev";
 export type Action =
   | { t: "nav"; to: Screen }
   | { t: "story"; text?: string }
@@ -69,6 +69,11 @@ export function parseCommand(raw: string, ctx: Ctx): Result {
   if (has("শেয়ার", "share", "পাঠাও", "পাঠান", "send")) {
     if (!proj) return { reply: ctx.projects.length ? `কোন প্রজেক্ট শেয়ার করব? আছে: ${ctx.projects.slice(0, 5).map((p) => p.name).join(", ")}` : "শেয়ার করার মতো কোনো প্রজেক্ট নেই।", kind: "unknown" };
     return { reply: `"${proj.name}" প্রজেক্টের ফাইল শেয়ার-মেনুতে খুলব। এটা অন্য অ্যাপে যেতে পারে। অনুমতি দিচ্ছেন? "হ্যাঁ" বা "না" বলুন।`, ask: { t: "shareProject", id: proj.id, name: proj.name }, kind: "ask" };
+  }
+
+  // ---- নিজের অ্যাপের সেবা: স্বাস্থ্য-পরীক্ষা, ব্যাকআপ/পুনরুদ্ধার, আপডেট, পরিবর্তনের অনুরোধ, ইতিহাস (শুধু স্ক্রিন খোলে; প্রতিটি ঝুঁকির কাজে স্ক্রিনে অনুমতি লাগে)
+  if (has("স্বাস্থ্য পরীক্ষা", "হেলথ", "health check", "ব্যাকআপ", "backup", "আপডেট", "update", "রোলব্যাক", "rollback", "পরিবর্তনের অনুরোধ", "change request", "ক্র্যাশ", "crash", "অ্যাপের ইতিহাস", "self dev", "selfdev", "নিজের অ্যাপ")) {
+    return { reply: "অ্যাপ-সেবা খুলছি: স্বাস্থ্য-পরীক্ষা, ব্যাকআপ-পুনরুদ্ধার, আপডেট-পরীক্ষা, পরিবর্তনের অনুরোধ ও ইতিহাস। পুনরুদ্ধার, মোছা বা শেয়ারের আগে আপনার অনুমতি চাইব। আমি নিজে অ্যাপের কোড বদলাই না বা APK ইনস্টল করি না।", action: { t: "nav", to: "selfdev" }, kind: "action" };
   }
 
   // ---- ইউটিউব: ম্যানেজার-স্ক্রিন খোলে। আপলোড/পরিবর্তন JARVIS নিজে করে না; স্ক্রিনে স্পষ্ট অনুমতি লাগে ----

@@ -61,5 +61,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android/app/build/outputs/apk/release/*.apk BengaliCartoonAnimator.apk
+          VN=$(node -p "require('./app.json').expo.version"); VC=$(node -p "require('./app.json').expo.android.versionCode"); SH=$(sha256sum BengaliCartoonAnimator.apk | cut -d' ' -f1)
           gh release create "apk-${{ github.run_number }}" BengaliCartoonAnimator.apk \
-            --title "APK #${{ github.run_number }}" --notes "Bengali Cartoon Animator Android APK. Signing certificate SHA-1 (Google Cloud Android OAuth client): ${CERT_SHA1}"
+            --title "APK #${{ github.run_number }}" --notes "Bengali Cartoon Animator Android APK. version: ${VN}
+          versionCode: ${VC}
+          SHA-256: ${SH}
+          Signing certificate SHA-1 (Google Cloud Android OAuth client): ${CERT_SHA1}"

@@ -20,13 +20,16 @@ import { loadUserChars } from "./src/lib/userChars";
 
 setVideoBgDir((FileSystem.documentDirectory ?? "") + "videobg/"); // ভিডিও-পটভূমির ফাইল রাখার ফোল্ডার
 import type { Movie } from "./src/lib/scene";
+import { logCrash } from "./src/selfdev/runtime";
+import SelfDevScreen from "./src/screens/SelfDevScreen";
 
 // ত্রুটি ধরা: অ্যাপ হঠাৎ বন্ধ না হয়ে ত্রুটির লেখা দেখায় (ছবি তুলে পাঠালে ঠিক করা যায়)
 let showCrash: ((m: string) => void) | null = null, lastCrash = "";
-try { const EU = (global as any).ErrorUtils, old = EU?.getGlobalHandler?.(); EU?.setGlobalHandler?.((e: any, fatal?: boolean) => { lastCrash = String(e?.message ?? e) + "\n" + String(e?.stack ?? "").split("\n").slice(0, 6).join("\n"); showCrash?.(lastCrash); if (!showCrash) old?.(e, fatal); }); } catch { /* */ }
+try { const EU = (global as any).ErrorUtils, old = EU?.getGlobalHandler?.(); EU?.setGlobalHandler?.((e: any, fatal?: boolean) => { logCrash(e); lastCrash = String(e?.message ?? e) + "\n" + String(e?.stack ?? "").split("\n").slice(0, 6).join("\n"); showCrash?.(lastCrash); if (!showCrash) old?.(e, fatal); }); } catch { /* */ }
 class Boundary extends React.Component<{ children: any }, { err: string }> {
   state = { err: "" };
   static getDerivedStateFromError(e: any) { return { err: String(e?.message ?? e) + "\n" + String(e?.stack ?? "").split("\n").slice(0, 6).join("\n") }; }
+  componentDidCatch(e: any) { logCrash(e); }
   componentDidMount() { showCrash = (m) => this.setState({ err: m }); if (lastCrash) this.setState({ err: lastCrash }); }
   componentWillUnmount() { showCrash = null; }
   render() {
@@ -44,6 +47,7 @@ export default function App() {
   const [hand, setHand] = useState(false);
   const [rigLab, setRigLab] = useState(false);
   const [c3d, setC3d] = useState(false);
+  const [sd, setSd] = useState(false);
   const [jv, setJv] = useState(false);
   const [yt, setYt] = useState(false);
   const [storyText, setStoryText] = useState<string | undefined>(undefined);
@@ -55,9 +59,10 @@ export default function App() {
       {!ready ? null : movie ? <EditorScreen key={movie.id} initial={movie} onBack={() => setMovie(null)} />
         : rigLab ? <RigLabScreen onBack={() => setRigLab(false)} />
         : c3d ? <Char3DScreen onBack={() => setC3d(false)} />
+        : sd ? <SelfDevScreen onBack={() => setSd(false)} />
         : yt ? <YouTubeScreen onBack={() => setYt(false)} />
         : jv ? <JarvisScreen onBack={() => setJv(false)}
-            onNav={(to) => { setJv(false); if (to === "story") setStory(true); else if (to === "hand") setHand(true); else if (to === "video") setVid(true); else if (to === "library") setLib(true); else if (to === "demo") setDemo(true); else if (to === "youtube") setYt(true); }}
+            onNav={(to) => { setJv(false); if (to === "story") setStory(true); else if (to === "hand") setHand(true); else if (to === "video") setVid(true); else if (to === "library") setLib(true); else if (to === "demo") setDemo(true); else if (to === "youtube") setYt(true); else if (to === "selfdev") setSd(true); }}
             onStory={(tx) => { setStoryText(tx); setJv(false); setStory(true); }}
             onNewProject={(name) => { setJv(false); setMovie(newMovie(name)); }}
             onOpenProject={(id) => { loadMovie(id).then((m) => { setJv(false); setMovie(m); }).catch(() => setJv(false)); }} />
@@ -66,7 +71,7 @@ export default function App() {
         : vid ? <VideoCartoonScreen onBack={() => setVid(false)} onOpen={(m) => { setVid(false); setMovie(m); }} />
         : demo ? <DemoScreen onBack={() => setDemo(false)} />
         : lib ? <LibraryScreen onBack={() => setLib(false)} />
-        : <HomeScreen onOpen={setMovie} onLibrary={() => setLib(true)} onDemo={() => setDemo(true)} onVideo={() => setVid(true)} onStory={() => setStory(true)} onHandDraw={() => setHand(true)} onJarvis={() => setJv(true)} onYouTube={() => setYt(true)} onRigLab={() => setRigLab(true)} on3D={() => setC3d(true)} />}
+        : <HomeScreen onOpen={setMovie} onLibrary={() => setLib(true)} onDemo={() => setDemo(true)} onVideo={() => setVid(true)} onStory={() => setStory(true)} onHandDraw={() => setHand(true)} onJarvis={() => setJv(true)} onYouTube={() => setYt(true)} onRigLab={() => setRigLab(true)} on3D={() => setC3d(true)} onSelfDev={() => setSd(true)} />}
     </></Boundary>
   );
 }
