@@ -1,7 +1,7 @@
 // PNG → 3D (প্রোসিডুরাল, AI ছাড়া, অফলাইন): মেশ + হাড় + হাঁটা, ঘোরানো, ধূসর/রঙিন, GLB এক্সপোর্ট।
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
-import { Canvas, Circle, Line, Skia, Vertices, vec } from "@shopify/react-native-skia";
+import { AlphaType, Canvas, Circle, ColorType, ImageShader, Line, Skia, Vertices, vec } from "@shopify/react-native-skia";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
 import * as Sharing from "expo-sharing";
@@ -33,7 +33,7 @@ export default function Char3DScreen({ onBack }: { onBack: () => void }) {
   const make = (im: any) => {
     setBusy(true); setErr(""); setMsg("");
     setTimeout(() => { // UI আগে আঁকা হোক, তারপর ভারী কাজ
-      try { const L = analyse(im); if (!L.diag.ok) throw new Error("রিগ ব্যর্থ, তাই 3D হয়নি: " + (L.diag.errors[0] ?? "অংশ চেনা যায়নি")); const t0 = Date.now(); const m = buildChar3D(L.px, L.w, L.h, L.diag); setModel(m); setMsg(`${m.stats.verts} ভার্টেক্স, ${m.stats.tris} ত্রিভুজ, ${Date.now() - t0} মি.সে.`); setYaw(0); setPitch(0); }
+      try { const L = analyse(im); if (L.h / L.w < 1.6) throw new Error(`এই ছবি পুরো-শরীরের দাঁড়ানো চরিত্র নয় (মাপ ${L.w}×${L.h})। মুখের ক্লোজআপ, ছবি বা বসা/আড়াআড়ি ছবিতে 3D হবে না। সামনে-মুখ করে দাঁড়ানো, স্বচ্ছ-ব্যাকগ্রাউন্ড, মাথা থেকে পা পর্যন্ত PNG দিন।`); if (!L.diag.ok) throw new Error("রিগ ব্যর্থ, তাই 3D হয়নি: " + (L.diag.errors[0] ?? "অংশ চেনা যায়নি")); const t0 = Date.now(); const m = buildChar3D(L.px, L.w, L.h, L.diag); setModel(m); setMsg(`${m.stats.verts} ভার্টেক্স, ${m.stats.tris} ত্রিভুজ, ${Date.now() - t0} মি.সে.`); setYaw(0); setPitch(0); }
       catch (e: any) { setModel(null); setErr(String(e?.message ?? e)); } setBusy(false); }, 30);
   };
   useEffect(() => { if (src === "picked" || loadedFor.current === src) return; const im = atlasImage(src); if (!im) return; loadedFor.current = src; make(im); }, [src, tick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -51,15 +51,17 @@ export default function Char3DScreen({ onBack }: { onBack: () => void }) {
     onPanResponderMove: (e) => { const dx = e.nativeEvent.pageX - last.current.x, dy = e.nativeEvent.pageY - last.current.y; last.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }; setYaw((y) => (((y - dx * 0.7) % 360) + 360) % 360); setPitch((p) => Math.max(-40, Math.min(40, p + dy * 0.3))); },
   }), []);
 
+  const texImg = useMemo(() => { if (!model) return null; try { const t = model.tex; return Skia.Image.MakeImage({ width: t.w, height: t.h, alphaType: AlphaType.Unpremul, colorType: ColorType.RGBA_8888 }, Skia.Data.fromBytes(t.rgba), t.w * 4); } catch { return null; } }, [model]);
+  const texMode = useTex && !gray && !!texImg;
   const frame = useMemo(() => {
     if (!model) return null; const m = model, nV = m.pos.length / 3, P = new Float32Array(nV * 3), N = new Float32Array(nV * 3), sx = new Float32Array(nV), sy = new Float32Array(nV), sz = new Float32Array(nV);
     const pose = walk ? walkPose(t, m.heightM) : standPose(), { skin, world } = skinMatrices(m, pose); skinMesh(m, skin, P, N); project(m, P, { yaw, pitch, w: cw, h: ch }, sx, sy, sz);
-    const col = litColors(m, N, gray), dl = drawList(m, sx, sy, sz);
-    const verts = new Array(nV), colors = new Array(nV); for (let v = 0; v < nV; v++) { verts[v] = vec(sx[v], sy[v]); colors[v] = "#" + HEX[col[v * 3]] + HEX[col[v * 3 + 1]] + HEX[col[v * 3 + 2]]; }
+    const tm = useTex && !gray; const col = litColors(m, N, gray || tm), dl = drawList(m, sx, sy, sz); const texPts = tm ? new Array(nV) : null; if (texPts) for (let v = 0; v < nV; v++) texPts[v] = vec(m.uv[v * 2] * m.tex.w, m.uv[v * 2 + 1] * m.tex.h);
+    const verts = new Array(nV), colors = new Array(nV); for (let v = 0; v < nV; v++) { verts[v] = vec(sx[v], sy[v]); const g = tm ? Math.min(255, Math.round(col[v * 3] * 1.27)) : 0; colors[v] = tm ? "#" + HEX[g] + HEX[g] + HEX[g] : "#" + HEX[col[v * 3]] + HEX[col[v * 3 + 1]] + HEX[col[v * 3 + 2]]; }
     const idx = Array.from(dl.idx.subarray(0, dl.n));
     let jp: { x: number; y: number }[] = []; if (bones) { const J = new Float32Array(m.joints.length * 3), jx = new Float32Array(m.joints.length), jy = new Float32Array(m.joints.length), jz = new Float32Array(m.joints.length); m.joints.forEach((_, j) => { J[j * 3] = world[j][12]; J[j * 3 + 1] = world[j][13]; J[j * 3 + 2] = world[j][14]; }); project(m, J, { yaw, pitch, w: cw, h: ch }, jx, jy, jz); jp = m.joints.map((_, j) => ({ x: jx[j], y: jy[j] })); }
-    return { verts, colors, idx, jp };
-  }, [model, yaw, pitch, gray, walk, t, bones, cw, ch]);
+    return { verts, colors, idx, jp, texPts };
+  }, [model, yaw, pitch, gray, walk, t, bones, cw, ch, useTex, texImg]);
 
   const exportGlb = () => Alert.alert("GLB এক্সপোর্ট", "3D মডেলের GLB ফাইল তৈরি করে শেয়ার-মেনু খুলব। শুধু আপনি বাছা অ্যাপে যাবে। এগোব?", [{ text: "না", style: "cancel" }, { text: "হ্যাঁ", onPress: async () => {
     if (!model) return; try { setMsg("GLB তৈরি হচ্ছে…"); const glb = buildGlb(model), uri = (FileSystem.cacheDirectory ?? "") + "character3d.glb"; await FileSystem.writeAsStringAsync(uri, toBase64(glb), { encoding: FileSystem.EncodingType.Base64 });
@@ -75,7 +77,8 @@ export default function Char3DScreen({ onBack }: { onBack: () => void }) {
         {err ? <View style={s.err}><Text style={{ color: "#ff8a8a", fontWeight: "700" }}>✗ 3D তৈরি হয়নি</Text><Text style={{ color: "#ffb3b3", marginTop: 4 }}>{err}</Text></View> : null}
         <View style={{ width: cw, height: ch, borderRadius: 12, overflow: "hidden", backgroundColor: "#1c2030", marginTop: 8 }} {...responder.panHandlers}>
           {frame ? <Canvas style={{ width: cw, height: ch }}>
-            <Vertices vertices={frame.verts} colors={frame.colors} indices={frame.idx} />
+            {texMode && frame.texPts && texImg ? <Vertices vertices={frame.verts} textures={frame.texPts} colors={frame.colors} indices={frame.idx} blendMode="modulate"><ImageShader image={texImg} fit="fill" x={0} y={0} width={model!.tex.w} height={model!.tex.h} /></Vertices>
+              : <Vertices vertices={frame.verts} colors={frame.colors} indices={frame.idx} />}
             {bones && frame.jp.length ? <>{model!.joints.map((j, i) => (j.parent >= 0 ? <Line key={"l" + i} p1={vec(frame.jp[j.parent].x, frame.jp[j.parent].y)} p2={vec(frame.jp[i].x, frame.jp[i].y)} color="#00e5ff" strokeWidth={2} /> : null))}
               {frame.jp.map((p, i) => <Circle key={"c" + i} cx={p.x} cy={p.y} r={4} color="#ffd54a" />)}</> : null}
           </Canvas> : <Text style={[s.dim, { padding: 20 }]}>{busy ? "" : "চরিত্র বাছুন"}</Text>}
@@ -87,11 +90,11 @@ export default function Char3DScreen({ onBack }: { onBack: () => void }) {
           <Chip on={spin} label="🔄 ঘুরুক" onPress={() => setSpin((v) => !v)} />
         </View>
         <View style={s.wrap}>
-          <Chip on={!gray} label="🎨 রঙিন" onPress={() => setGray(false)} /><Chip on={gray} label="⬜ ধূসর মডেল" onPress={() => setGray(true)} />
+          <Chip on={!gray} label="🎨 রঙিন" onPress={() => setGray(false)} /><Chip on={gray} label="⬜ ধূসর মডেল" onPress={() => setGray(true)} /><Chip on={useTex} label="🖼 টেক্সচার" onPress={() => setUseTex((v) => !v)} />
           <Chip on={walk} label="🚶 হাঁটা" onPress={() => setWalk((v) => !v)} color={C.teal} /><Chip on={bones} label="🦴 হাড়-জয়েন্ট" onPress={() => setBones((v) => !v)} />
         </View>
         <TouchableOpacity disabled={!model} onPress={exportGlb} style={[s.btn, !model && { opacity: 0.4 }]}><Text style={{ color: "#111", fontWeight: "800" }}>📦 GLB এক্সপোর্ট (Blender ইত্যাদিতে খোলে)</Text></TouchableOpacity>
-        <View style={s.note}><Text style={s.dim}>সত্য: এটি আসল 3D মেশ (ভার্টেক্স, ত্রিভুজ), ১৬-জয়েন্ট কঙ্কাল ও স্কিনিং, কোনো AI নয়। ছবিতে যা দেখা যায় না সেই পিছন-পাশ অনুমানে বানানো (হাল্কা ঝাপসা রং)। আলো মডেলে বসানো, তাই ঘোরালে আলো সঙ্গে ঘোরে। ঘন-ঘন ঘোরালে ধীর লাগতে পারে। পাশের মুখে রঙের টানা দাগ থাকতে পারে। IK, দৌড়/লাফ/নাচ/বসা, লিপ-সিঙ্ক, পলক ও টাইমলাইন এখনও নেই। ফোনে এখনও পরীক্ষা হয়নি।</Text></View>
+        <View style={s.note}><Text style={s.dim}>কিছু দেখা না গেলে বা কালো এলে "🖼 টেক্সচার" বন্ধ করুন। সত্য: এটি আসল 3D মেশ (ভার্টেক্স, ত্রিভুজ), ১৬-জয়েন্ট কঙ্কাল ও স্কিনিং, কোনো AI নয়। ছবিতে যা দেখা যায় না সেই পিছন-পাশ অনুমানে বানানো (হাল্কা ঝাপসা রং)। আলো মডেলে বসানো, তাই ঘোরালে আলো সঙ্গে ঘোরে। ঘন-ঘন ঘোরালে ধীর লাগতে পারে। পাশের মুখে রঙের টানা দাগ থাকতে পারে। IK, দৌড়/লাফ/নাচ/বসা, লিপ-সিঙ্ক, পলক ও টাইমলাইন এখনও নেই। ফোনে এখনও পরীক্ষা হয়নি।</Text></View>
       </ScrollView>
     </View>
   );
