@@ -1,0 +1,103 @@
+// PNG → 3D (প্রোসিডুরাল, AI ছাড়া, অফলাইন): মেশ + হাড় + হাঁটা, ঘোরানো, ধূসর/রঙিন, GLB এক্সপোর্ট।
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
+import { Canvas, Circle, Line, Skia, Vertices, vec } from "@shopify/react-native-skia";
+import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system";
+import * as Sharing from "expo-sharing";
+import { C } from "../lib/theme";
+import { atlasImage, onSpriteLoaded } from "../art/spriteImages";
+import { analyse } from "./RigLabScreen";
+import { buildChar3D } from "../lib3d/mesh3d";
+import type { Char3D } from "../lib3d/mesh3d";
+import { WALK_PERIOD, drawList, litColors, project, skinMatrices, skinMesh, standPose, walkPose } from "../lib3d/skin3d";
+import { buildGlb } from "../lib3d/glb";
+
+const BUNDLED = [{ key: "ub_chele", name: "ছেলে" }, { key: "ub_meye", name: "মেয়ে" }, { key: "ub_dadu", name: "দাদু" }];
+const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+function toBase64(b: Uint8Array): string { let o = ""; for (let i = 0; i < b.length; i += 3) { const n = (b[i] << 16) | ((b[i + 1] ?? 0) << 8) | (b[i + 2] ?? 0); o += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + (i + 1 < b.length ? B64[(n >> 6) & 63] : "=") + (i + 2 < b.length ? B64[n & 63] : "="); } return o; }
+
+const Chip = ({ on, label, onPress, color }: { on: boolean; label: string; onPress: () => void; color?: string }) => (
+  <TouchableOpacity onPress={onPress} style={[s.chip, on && { backgroundColor: color ?? C.accent, borderColor: color ?? C.accent }]}><Text style={{ color: on ? "#111" : C.text, fontWeight: on ? "800" : "500", fontSize: 13 }}>{label}</Text></TouchableOpacity>
+);
+
+export default function Char3DScreen({ onBack }: { onBack: () => void }) {
+  const { width } = useWindowDimensions(), cw = width - 32, ch = Math.min(480, Math.round(cw * 1.3));
+  const [src, setSrc] = useState("ub_chele"), [tick, setTick] = useState(0), [model, setModel] = useState<Char3D | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
+  const [yaw, setYaw] = useState(0), [pitch, setPitch] = useState(0), [spin, setSpin] = useState(false), [gray, setGray] = useState(false), [walk, setWalk] = useState(false), [bones, setBones] = useState(false), [t, setT] = useState(0);
+  const loadedFor = useRef(""), dragRef = useRef({ yaw: 0, pitch: 0 });
+  useEffect(() => { dragRef.current = { yaw, pitch }; }, [yaw, pitch]);
+  useEffect(() => onSpriteLoaded(() => setTick((n) => n + 1)), []);
+
+  const make = (im: any) => {
+    setBusy(true); setErr(""); setMsg("");
+    setTimeout(() => { // UI আগে আঁকা হোক, তারপর ভারী কাজ
+      try { const L = analyse(im); if (!L.diag.ok) throw new Error("রিগ ব্যর্থ, তাই 3D হয়নি: " + (L.diag.errors[0] ?? "অংশ চেনা যায়নি")); const t0 = Date.now(); const m = buildChar3D(L.px, L.w, L.h, L.diag); setModel(m); setMsg(`${m.stats.verts} ভার্টেক্স, ${m.stats.tris} ত্রিভুজ, ${Date.now() - t0} মি.সে.`); setYaw(0); setPitch(0); }
+      catch (e: any) { setModel(null); setErr(String(e?.message ?? e)); } setBusy(false); }, 30);
+  };
+  useEffect(() => { if (src === "picked" || loadedFor.current === src) return; const im = atlasImage(src); if (!im) return; loadedFor.current = src; make(im); }, [src, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = async () => {
+    const r = await DocumentPicker.getDocumentAsync({ type: ["image/png", "image/jpeg", "image/jpg"], copyToCacheDirectory: true }); if (r.canceled || !r.assets?.[0]) return;
+    try { const d = await Skia.Data.fromURI(r.assets[0].uri), im = Skia.Image.MakeImageFromEncoded(d); if (!im) throw new Error("ছবিটি পড়া যায়নি। PNG বা JPG দিন।"); loadedFor.current = "picked"; setSrc("picked"); make(im); } catch (e: any) { setErr(String(e?.message ?? e)); }
+  };
+  useEffect(() => { if (!walk && !spin) return; const id = setInterval(() => { if (walk) setT((x) => (x + 0.07) % WALK_PERIOD); if (spin) setYaw((y) => (y + 6) % 360); }, 80); return () => clearInterval(id); }, [walk, spin]);
+
+  // সরল টান: শেষ অবস্থান মনে রেখে ঘোরানো
+  const last = useRef({ x: 0, y: 0 });
+  const responder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: (e) => { last.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }; setSpin(false); },
+    onPanResponderMove: (e) => { const dx = e.nativeEvent.pageX - last.current.x, dy = e.nativeEvent.pageY - last.current.y; last.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }; setYaw((y) => (((y - dx * 0.7) % 360) + 360) % 360); setPitch((p) => Math.max(-40, Math.min(40, p + dy * 0.3))); },
+  }), []);
+
+  const frame = useMemo(() => {
+    if (!model) return null; const m = model, nV = m.pos.length / 3, P = new Float32Array(nV * 3), N = new Float32Array(nV * 3), sx = new Float32Array(nV), sy = new Float32Array(nV), sz = new Float32Array(nV);
+    const pose = walk ? walkPose(t, m.heightM) : standPose(), { skin, world } = skinMatrices(m, pose); skinMesh(m, skin, P, N); project(m, P, { yaw, pitch, w: cw, h: ch }, sx, sy, sz);
+    const col = litColors(m, N, gray), dl = drawList(m, sx, sy, sz);
+    const verts = new Array(nV), colors = new Array(nV); for (let v = 0; v < nV; v++) { verts[v] = vec(sx[v], sy[v]); colors[v] = "#" + HEX[col[v * 3]] + HEX[col[v * 3 + 1]] + HEX[col[v * 3 + 2]]; }
+    const idx = Array.from(dl.idx.subarray(0, dl.n));
+    let jp: { x: number; y: number }[] = []; if (bones) { const J = new Float32Array(m.joints.length * 3), jx = new Float32Array(m.joints.length), jy = new Float32Array(m.joints.length), jz = new Float32Array(m.joints.length); m.joints.forEach((_, j) => { J[j * 3] = world[j][12]; J[j * 3 + 1] = world[j][13]; J[j * 3 + 2] = world[j][14]; }); project(m, J, { yaw, pitch, w: cw, h: ch }, jx, jy, jz); jp = m.joints.map((_, j) => ({ x: jx[j], y: jy[j] })); }
+    return { verts, colors, idx, jp };
+  }, [model, yaw, pitch, gray, walk, t, bones, cw, ch]);
+
+  const exportGlb = () => Alert.alert("GLB এক্সপোর্ট", "3D মডেলের GLB ফাইল তৈরি করে শেয়ার-মেনু খুলব। শুধু আপনি বাছা অ্যাপে যাবে। এগোব?", [{ text: "না", style: "cancel" }, { text: "হ্যাঁ", onPress: async () => {
+    if (!model) return; try { setMsg("GLB তৈরি হচ্ছে…"); const glb = buildGlb(model), uri = (FileSystem.cacheDirectory ?? "") + "character3d.glb"; await FileSystem.writeAsStringAsync(uri, toBase64(glb), { encoding: FileSystem.EncodingType.Base64 });
+      setMsg(`GLB তৈরি: ${(glb.length / 1048576).toFixed(1)} MB`); if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: "model/gltf-binary", dialogTitle: "3D চরিত্র (GLB)" }); else setMsg("শেয়ার-মেনু পাওয়া যায়নি, ফাইল: " + uri);
+    } catch (e: any) { setMsg("GLB ব্যর্থ: " + String(e?.message ?? e)); } } }]);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <View style={s.top}><TouchableOpacity onPress={onBack}><Text style={{ color: C.text, fontSize: 18 }}>← ফিরুন</Text></TouchableOpacity><Text style={{ color: C.text, fontWeight: "800", fontSize: 17 }}>🧊 PNG → 3D</Text><View style={{ width: 60 }} /></View>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }} scrollEnabled={true}>
+        <View style={s.wrap}>{BUNDLED.map((b) => <Chip key={b.key} on={src === b.key} label={b.name} onPress={() => { loadedFor.current = ""; setSrc(b.key); setTick((n) => n + 1); }} />)}<Chip on={src === "picked"} label="➕ নিজের PNG" onPress={pick} color={C.teal} /></View>
+        {busy ? <Text style={s.dim}>3D মেশ তৈরি হচ্ছে…</Text> : null}
+        {err ? <View style={s.err}><Text style={{ color: "#ff8a8a", fontWeight: "700" }}>✗ 3D তৈরি হয়নি</Text><Text style={{ color: "#ffb3b3", marginTop: 4 }}>{err}</Text></View> : null}
+        <View style={{ width: cw, height: ch, borderRadius: 12, overflow: "hidden", backgroundColor: "#1c2030", marginTop: 8 }} {...responder.panHandlers}>
+          {frame ? <Canvas style={{ width: cw, height: ch }}>
+            <Vertices vertices={frame.verts} colors={frame.colors} indices={frame.idx} />
+            {bones && frame.jp.length ? <>{model!.joints.map((j, i) => (j.parent >= 0 ? <Line key={"l" + i} p1={vec(frame.jp[j.parent].x, frame.jp[j.parent].y)} p2={vec(frame.jp[i].x, frame.jp[i].y)} color="#00e5ff" strokeWidth={2} /> : null))}
+              {frame.jp.map((p, i) => <Circle key={"c" + i} cx={p.x} cy={p.y} r={4} color="#ffd54a" />)}</> : null}
+          </Canvas> : <Text style={[s.dim, { padding: 20 }]}>{busy ? "" : "চরিত্র বাছুন"}</Text>}
+        </View>
+        <Text style={s.dim}>আঙুল টেনে ঘোরান (৩৬০°, ওপর-নিচ সীমিত)। {msg}</Text>
+        <View style={s.wrap}>
+          <Chip on={false} label="সামনে" onPress={() => { setSpin(false); setYaw(0); setPitch(0); }} /><Chip on={false} label="পাশ" onPress={() => { setSpin(false); setYaw(90); setPitch(0); }} />
+          <Chip on={false} label="পিছন" onPress={() => { setSpin(false); setYaw(180); setPitch(0); }} /><Chip on={false} label="৪৫°" onPress={() => { setSpin(false); setYaw(45); setPitch(0); }} />
+          <Chip on={spin} label="🔄 ঘুরুক" onPress={() => setSpin((v) => !v)} />
+        </View>
+        <View style={s.wrap}>
+          <Chip on={!gray} label="🎨 রঙিন" onPress={() => setGray(false)} /><Chip on={gray} label="⬜ ধূসর মডেল" onPress={() => setGray(true)} />
+          <Chip on={walk} label="🚶 হাঁটা" onPress={() => setWalk((v) => !v)} color={C.teal} /><Chip on={bones} label="🦴 হাড়-জয়েন্ট" onPress={() => setBones((v) => !v)} />
+        </View>
+        <TouchableOpacity disabled={!model} onPress={exportGlb} style={[s.btn, !model && { opacity: 0.4 }]}><Text style={{ color: "#111", fontWeight: "800" }}>📦 GLB এক্সপোর্ট (Blender ইত্যাদিতে খোলে)</Text></TouchableOpacity>
+        <View style={s.note}><Text style={s.dim}>সত্য: এটি আসল 3D মেশ (ভার্টেক্স, ত্রিভুজ), ১৬-জয়েন্ট কঙ্কাল ও স্কিনিং, কোনো AI নয়। ছবিতে যা দেখা যায় না সেই পিছন-পাশ অনুমানে বানানো (হাল্কা ঝাপসা রং)। আলো মডেলে বসানো, তাই ঘোরালে আলো সঙ্গে ঘোরে। ঘন-ঘন ঘোরালে ধীর লাগতে পারে। পাশের মুখে রঙের টানা দাগ থাকতে পারে। IK, দৌড়/লাফ/নাচ/বসা, লিপ-সিঙ্ক, পলক ও টাইমলাইন এখনও নেই। ফোনে এখনও পরীক্ষা হয়নি।</Text></View>
+      </ScrollView>
+    </View>
+  );
+}
+const s = StyleSheet.create({
+  top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingTop: 44, paddingBottom: 10, backgroundColor: C.panel }, dim: { color: C.dim, fontSize: 12, marginVertical: 6 },
+  wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 8 }, chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel },
+  err: { backgroundColor: "#3a1418", borderRadius: 10, padding: 12, marginVertical: 8, borderWidth: 1, borderColor: "#ff6b6b" }, btn: { backgroundColor: C.accent, padding: 13, borderRadius: 12, alignItems: "center", marginTop: 8 }, note: { backgroundColor: C.panel, borderRadius: 10, padding: 12, marginTop: 12 },
+});

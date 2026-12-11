@@ -8,7 +8,7 @@ import * as FileSystem from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { packProject, unpackProject } from "../lib/projectFile";
 
-export default function HomeScreen({ onOpen, onLibrary, onDemo, onVideo, onStory, onHandDraw, onJarvis, onYouTube, onRigLab }: { onOpen: (m: Movie) => void; onLibrary: () => void; onDemo: () => void; onVideo?: () => void; onStory?: () => void; onHandDraw?: () => void; onJarvis?: () => void; onYouTube?: () => void; onRigLab?: () => void }) {
+export default function HomeScreen({ onOpen, onLibrary, onDemo, onVideo, onStory, onHandDraw, onJarvis, onYouTube, onRigLab, on3D }: { onOpen: (m: Movie) => void; onLibrary: () => void; onDemo: () => void; onVideo?: () => void; onStory?: () => void; onHandDraw?: () => void; onJarvis?: () => void; onYouTube?: () => void; onRigLab?: () => void; on3D?: () => void }) {
   const [list, setList] = useState<Meta[]>([]);
   const [name, setName] = useState("");
   const refresh = useCallback(() => { listMovies().then(setList).catch(() => setList([])); }, []);
@@ -38,6 +38,7 @@ export default function HomeScreen({ onOpen, onLibrary, onDemo, onVideo, onStory
       {onYouTube ? <TouchableOpacity onPress={onYouTube} style={[s.lib, { backgroundColor: "#3a0a0a", borderColor: "#ff4e45", borderWidth: 1 }]}><Text style={{ color: "#ffb4ae", fontWeight: "900" }}>▶️ YouTube ম্যানেজার</Text></TouchableOpacity> : null}
       {onStory ? <TouchableOpacity onPress={onStory} style={[s.lib, { backgroundColor: "#3b2d1d" }]}><Text style={{ color: C.text, fontWeight: "800" }}>🎬 গল্প লিখুন → সম্পূর্ণ কার্টুন ভিডিও তৈরি করুন</Text></TouchableOpacity> : null}
       {onRigLab ? <TouchableOpacity onPress={onRigLab} style={[s.lib, { backgroundColor: "#12303a", borderColor: "#00e5ff", borderWidth: 1 }]}><Text style={{ color: "#aef4ff", fontWeight: "800" }}>🦴 Rig পরীক্ষা (PNG → হাড়-জয়েন্ট, আলাদা অংশ)</Text></TouchableOpacity> : null}
+      {on3D ? <TouchableOpacity onPress={on3D} style={[s.lib, { backgroundColor: "#2a1f3a", borderColor: "#b388ff", borderWidth: 1 }]}><Text style={{ color: "#e0ccff", fontWeight: "800" }}>🧊 PNG → 3D চরিত্র</Text></TouchableOpacity> : null}
       {onHandDraw ? <TouchableOpacity onPress={onHandDraw} style={[s.lib, { backgroundColor: "#3b1d2d" }]}><Text style={{ color: C.text, fontWeight: "800" }}>✍️ হাতে আঁকা ভিডিও (ছবি → কলম দিয়ে আঁকা MP4)</Text></TouchableOpacity> : null}
       <TouchableOpacity onPress={onLibrary} style={s.lib}><Text style={{ color: C.text, fontWeight: "700" }}>📚 অ্যাসেট লাইব্রেরি দেখুন ({TOTAL_ASSETS}টি)</Text></TouchableOpacity>
       <TouchableOpacity onPress={onDemo} style={[s.lib, { backgroundColor: "#1d3b37" }]}><Text style={{ color: C.text, fontWeight: "700" }}>🎭 অ্যানিমেশন ডেমো — ৩০টি অ্যানিমেশন চালিয়ে দেখুন</Text></TouchableOpacity>

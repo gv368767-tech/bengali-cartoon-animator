@@ -26,11 +26,11 @@ const tint = (id: string) => { const c = LABEL_COLORS[PART_TINT[id] ?? 0]; retur
 const mkImage = (px: Uint8Array, w: number, h: number): SkImage | null => Skia.Image.MakeImage({ width: w, height: h, alphaType: AlphaType.Unpremul, colorType: ColorType.RGBA_8888 }, Skia.Data.fromBytes(px), w * 4);
 const pixelsOf = (im: SkImage) => im.readPixels(0, 0, { width: im.width(), height: im.height(), colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul }) as Uint8Array | null;
 
-type Loaded = { w: number; h: number; diag: RigDiag; orig: SkImage; ov: SkImage | null; atlasKey: string | null; note: string };
+export type Loaded = { px: Uint8Array; w: number; h: number; diag: RigDiag; orig: SkImage; ov: SkImage | null; atlasKey: string | null; note: string };
 let ver = 0;
 
 /** ছবি → (ছোট করা, চরিত্রের বাক্সে কাটা) → রিগ-বিশ্লেষণ → পর্দার ছবি */
-function analyse(src: SkImage): Loaded {
+export function analyse(src: SkImage): Loaded {
   let im = src; const MAXH = 800;
   if (im.height() > MAXH) { const k = MAXH / im.height(), w = Math.max(2, Math.round(im.width() * k)), h = MAXH; const sf = Skia.Surface.MakeOffscreen(w, h); if (!sf) throw new Error("ছবি ছোট করা যায়নি (মেমরি কম)"); const cv = sf.getCanvas(); cv.scale(k, k); cv.drawImage(im, 0, 0); sf.flush(); im = sf.makeImageSnapshot(); }
   const W0 = im.width(), H0 = im.height(), px0 = pixelsOf(im); if (!px0) throw new Error("ছবির পিক্সেল পড়া যায়নি");
@@ -44,7 +44,7 @@ function analyse(src: SkImage): Loaded {
   const id = ++ver; let atlasKey: string | null = null;
   if (diag.atlas) { const a = mkImage(diag.atlas, diag.aw, diag.ah); if (a) { atlasKey = "lab:atlas:" + id; putAtlasImage(atlasKey, a); } }
   const ov = diag.labels ? mkImage(labelOverlay(diag.labels, px, w, h), w, h) : null;
-  return { w, h, diag, orig, ov, atlasKey, note: boxes.length > 1 ? `ছবিতে ${boxes.length}টি চরিত্র পাওয়া গেছে, সবচেয়ে বড়টি পরীক্ষা হচ্ছে` : "" };
+  return { px, w, h, diag, orig, ov, atlasKey, note: boxes.length > 1 ? `ছবিতে ${boxes.length}টি চরিত্র পাওয়া গেছে, সবচেয়ে বড়টি পরীক্ষা হচ্ছে` : "" };
 }
 
 /** হাড়-জয়েন্টের জায়গা (মূল ছবির পিক্সেলে) */

@@ -9,6 +9,7 @@ import VideoCartoonScreen from "./src/screens/VideoCartoonScreen";
 import StoryMakerScreen from "./src/screens/StoryMakerScreen";
 import HandDrawScreen from "./src/screens/HandDrawScreen";
 import RigLabScreen from "./src/screens/RigLabScreen";
+import Char3DScreen from "./src/screens/Char3DScreen";
 import JarvisScreen from "./src/screens/JarvisScreen";
 import YouTubeScreen from "./src/screens/YouTubeScreen";
 import { loadMovie } from "./src/lib/storage";
@@ -42,6 +43,7 @@ export default function App() {
   const [story, setStory] = useState(false);
   const [hand, setHand] = useState(false);
   const [rigLab, setRigLab] = useState(false);
+  const [c3d, setC3d] = useState(false);
   const [jv, setJv] = useState(false);
   const [yt, setYt] = useState(false);
   const [storyText, setStoryText] = useState<string | undefined>(undefined);
@@ -52,6 +54,7 @@ export default function App() {
       <StatusBar style="light" />
       {!ready ? null : movie ? <EditorScreen key={movie.id} initial={movie} onBack={() => setMovie(null)} />
         : rigLab ? <RigLabScreen onBack={() => setRigLab(false)} />
+        : c3d ? <Char3DScreen onBack={() => setC3d(false)} />
         : yt ? <YouTubeScreen onBack={() => setYt(false)} />
         : jv ? <JarvisScreen onBack={() => setJv(false)}
             onNav={(to) => { setJv(false); if (to === "story") setStory(true); else if (to === "hand") setHand(true); else if (to === "video") setVid(true); else if (to === "library") setLib(true); else if (to === "demo") setDemo(true); else if (to === "youtube") setYt(true); }}
@@ -63,7 +66,7 @@ export default function App() {
         : vid ? <VideoCartoonScreen onBack={() => setVid(false)} onOpen={(m) => { setVid(false); setMovie(m); }} />
         : demo ? <DemoScreen onBack={() => setDemo(false)} />
         : lib ? <LibraryScreen onBack={() => setLib(false)} />
-        : <HomeScreen onOpen={setMovie} onLibrary={() => setLib(true)} onDemo={() => setDemo(true)} onVideo={() => setVid(true)} onStory={() => setStory(true)} onHandDraw={() => setHand(true)} onJarvis={() => setJv(true)} onYouTube={() => setYt(true)} onRigLab={() => setRigLab(true)} />}
+        : <HomeScreen onOpen={setMovie} onLibrary={() => setLib(true)} onDemo={() => setDemo(true)} onVideo={() => setVid(true)} onStory={() => setStory(true)} onHandDraw={() => setHand(true)} onJarvis={() => setJv(true)} onYouTube={() => setYt(true)} onRigLab={() => setRigLab(true)} on3D={() => setC3d(true)} />}
     </></Boundary>
   );
 }
