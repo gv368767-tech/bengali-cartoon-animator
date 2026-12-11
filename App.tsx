@@ -62,7 +62,7 @@ export default function App() {
         : sd ? <SelfDevScreen onBack={() => setSd(false)} />
         : yt ? <YouTubeScreen onBack={() => setYt(false)} />
         : jv ? <JarvisScreen onBack={() => setJv(false)}
-            onNav={(to) => { setJv(false); if (to === "story") setStory(true); else if (to === "hand") setHand(true); else if (to === "video") setVid(true); else if (to === "library") setLib(true); else if (to === "demo") setDemo(true); else if (to === "youtube") setYt(true); else if (to === "selfdev") setSd(true); }}
+            onNav={(to) => { setJv(false); if (to === "story") setStory(true); else if (to === "hand") setHand(true); else if (to === "video") setVid(true); else if (to === "library") setLib(true); else if (to === "demo") setDemo(true); else if (to === "youtube") setYt(true); else if (to === "selfdev") setSd(true); else if (to === "c3d") setC3d(true); else if (to === "rig") setRigLab(true); }}
             onStory={(tx) => { setStoryText(tx); setJv(false); setStory(true); }}
             onNewProject={(name) => { setJv(false); setMovie(newMovie(name)); }}
             onOpenProject={(id) => { loadMovie(id).then((m) => { setJv(false); setMovie(m); }).catch(() => setJv(false)); }} />

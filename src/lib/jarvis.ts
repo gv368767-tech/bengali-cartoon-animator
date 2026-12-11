@@ -1,6 +1,6 @@
 // JARVIS: বাংলা+ইংরেজি কমান্ড বোঝা (অফলাইন, নিয়ম-ভিত্তিক — কোনো ক্লাউড AI নয়)।
 // নিরাপত্তা-নিয়ম: মোছা ও শেয়ার করার কাজ কখনো সরাসরি হয় না — আগে "ask" (হ্যাঁ/না) লাগে।
-export type Screen = "story" | "hand" | "video" | "library" | "demo" | "home" | "youtube" | "selfdev";
+export type Screen = "story" | "hand" | "video" | "library" | "demo" | "home" | "youtube" | "selfdev" | "c3d" | "rig";
 export type Action =
   | { t: "nav"; to: Screen }
   | { t: "story"; text?: string }
@@ -121,6 +121,9 @@ export function parseCommand(raw: string, ctx: Ctx): Result {
     return { reply: "হাতে আঁকা ভিডিও মেকার খুলছি। গ্যালারি থেকে ছবি বেছে নিন, আমি আঁকার ভিডিও বানিয়ে দেব।", action: { t: "nav", to: "hand" }, kind: "action" };
   }
 
+  // ---- ৩D ও রিগ: "চরিত্র" শব্দ লাইব্রেরির নিয়মে পড়ার আগেই ধরা
+  if (has("3d", "৩d", "থ্রিডি", "থ্রি ডি", "৩ ডি", "3 ডি")) return { reply: "৩D চরিত্র খুলছি। ছেলে, মেয়ে, দাদু বা নিজের PNG বেছে ঘোরান, হাঁটা-দৌড় দেখুন, GLB এক্সপোর্ট করুন।", action: { t: "nav", to: "c3d" }, kind: "action" };
+  if (has("রিগ", "rig", "হাড়-জয়েন্ট", "জয়েন্ট", "অংশ আলাদা")) return { reply: "রিগ পরীক্ষা খুলছি। চরিত্রের মাথা, ধড়, হাত-পা আলাদা কাটা আর হাড়-জয়েন্ট দেখা যাবে।", action: { t: "nav", to: "rig" }, kind: "action" };
   // ---- অন্যান্য স্ক্রিন ----
   if (has("ভিডিও থেকে", "video to cartoon", "ভিডিও কার্টুন")) return { reply: "ভিডিও থেকে কার্টুন খুলছি।", action: { t: "nav", to: "video" }, kind: "action" };
   if (has("লাইব্রেরি", "library", "ক্যারেক্টার", "চরিত্র", "character", "অ্যাসেট", "asset")) return { reply: "অ্যাসেট লাইব্রেরি খুলছি। নিজের ছবি থেকে চরিত্র যোগ করার বোতামও সেখানে আছে।", action: { t: "nav", to: "library" }, kind: "action" };

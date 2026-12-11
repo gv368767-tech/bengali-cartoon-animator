@@ -56,6 +56,8 @@ for (const s of SAMPLE_STORIES) { const pl = planStory(s.text); assert.ok(pl.sce
   const rs = parseCommand("ব্যাকআপ থেকে পুনরুদ্ধার করো", cx); assert.equal(rs.kind, "ask"); assert.ok(rs.ask && NEEDS_CONSENT(rs.ask) && !rs.action, "পুনরুদ্ধার অনুমতি ছাড়া চলবে না");
   const fr = parseCommand("জার্ভিস নতুন ফিচার যোগ করো: ৩D-তে নাচ", cx); assert.equal(fr.kind, "ask"); assert.ok(fr.ask && fr.ask.t === "changeReq" && fr.ask.text.includes("নাচ") && NEEDS_CONSENT(fr.ask) && !fr.action, "ফিচার-অনুরোধ অনুমতি ছাড়া চলবে না");
   assert.equal(parseCommand("নতুন ফিচার", cx).kind, "unknown"); assert.equal(parseCommand("add feature: dance in 3d viewer", cx).ask?.t, "changeReq");
+  assert.deepEqual(parseCommand("৩D চরিত্র দেখাও", cx).action, { t: "nav", to: "c3d" }); assert.deepEqual(parseCommand("3d character open", cx).action, { t: "nav", to: "c3d" }); assert.deepEqual(parseCommand("রিগ পরীক্ষা খোল", cx).action, { t: "nav", to: "rig" });
+  assert.deepEqual(parseCommand("চরিত্র লাইব্রেরি", cx).action, { t: "nav", to: "library" }, "লাইব্রেরির নিয়ম অক্ষত");
   assert.deepEqual(parseCommand("অ্যাপ-সেবা খোল", cx).action, { t: "nav", to: "selfdev" }); }
 console.log("✅ JARVIS টেস্ট পাস");
 void ({} as Action);
