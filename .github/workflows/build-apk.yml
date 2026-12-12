@@ -34,6 +34,14 @@ jobs:
           open(p,'w').write(s); print('patched build.gradle')
           PY
       - run: cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - name: Re-sign with v1+v2+v3 using the same pinned key (AGP drops v1 at minSdk 24; some installers need it)
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
+          KS=android/app/debug.keystore; test -f "$KS"
+          $BT/apksigner sign --ks "$KS" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true "$APK"
+          rm -f "$APK.idsig"
       - name: Install-ability checks (zip integrity, alignment, signature schemes, SDK levels, ABIs)
         run: |
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
