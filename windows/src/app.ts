@@ -6,6 +6,7 @@ import type { Shape, View } from "../../src/art/shapes";
 import { buildAsset, sceneItems } from "../../src/lib/render";
 import * as S from "../../src/lib/scene";
 import { packProject, unpackProject } from "../../src/lib/projectFile";
+import { initRelief } from "./relief3d";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const stage = $<HTMLCanvasElement>("stage"), ctx = stage.getContext("2d")!;
@@ -124,3 +125,4 @@ $("exp").onclick = async () => {
 BACKGROUNDS.forEach((b) => { const o = document.createElement("option"); o.value = b.id; o.textContent = b.name; $("bg").appendChild(o); });
 (window as any).__studio = { get movie() { return movie; }, S, ASSETS, draw, sync, addAsset: (id: string) => { const r = S.addObject(movie, scene().id, id); movie = r.movie; selId = r.objId; sync(); }, setT: (v: number) => { t = v; draw(); } };
 lib(); sync();
+initRelief();
