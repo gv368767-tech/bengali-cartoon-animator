@@ -94,5 +94,9 @@ export function drawList(c: Char3D, sx: Float32Array, sy: Float32Array, sz: Floa
     for (let t = r.first; t < r.first + r.count; t += 3) { const a = c.idx[t], b = c.idx[t + 1], d = c.idx[t + 2];
       const area = (sx[b] - sx[a]) * (sy[d] - sy[a]) - (sy[b] - sy[a]) * (sx[d] - sx[a]);
       if (area < 0) { out[n++] = a; out[n++] = b; out[n++] = d; } } }
+  if (c.static && n > 3) { // স্থির রিলিফ: ত্রিভুজ ধরে পেছন→সামনে সাজানো (ঢাকা-পড়া ঠিক রাখতে)
+    const T = n / 3, ord = new Array<number>(T), zz = new Float32Array(T); for (let t = 0; t < T; t++) { ord[t] = t; zz[t] = sz[out[t * 3]] + sz[out[t * 3 + 1]] + sz[out[t * 3 + 2]]; }
+    ord.sort((a, b) => zz[a] - zz[b]); const o2 = new Uint32Array(out.length); for (let k = 0; k < T; k++) { const t = ord[k]; o2[k * 3] = out[t * 3]; o2[k * 3 + 1] = out[t * 3 + 1]; o2[k * 3 + 2] = out[t * 3 + 2]; } return { idx: o2, n };
+  }
   return { idx: out, n };
 }

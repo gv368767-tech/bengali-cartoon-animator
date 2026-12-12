@@ -14,12 +14,14 @@ export type Char3D = {
   joints: Joint[]; scale: number; srcW: number; srcH: number; heightM: number;
   tex: { w: number; h: number; rgba: Uint8Array };
   stats: { verts: number; tris: number; step: number };
+  /** রিলিফ (স্থির) মডেল: হাড়/অ্যানিমেশন নেই। texClay = মাটির-রঙের বেক-করা টেক্সচার */
+  static?: boolean; texClay?: { w: number; h: number; rgba: Uint8Array };
 };
 
 const A_T = 48;
 const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a || 1e-9))); return t * t * (3 - 2 * t); };
 
-function distanceInside(fig: Uint8Array, W: number, H: number): Float32Array {
+export function distanceInside(fig: Uint8Array, W: number, H: number): Float32Array {
   const d = new Float32Array(W * H), BIG = 1e9, R2 = Math.SQRT2;
   for (let i = 0; i < W * H; i++) d[i] = fig[i] ? BIG : 0;
   const g = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : d[y * W + x]);
@@ -28,7 +30,7 @@ function distanceInside(fig: Uint8Array, W: number, H: number): Float32Array {
   return d;
 }
 /** সিলুয়েটের বাইরের স্বচ্ছ পিক্সেলে কাছের রং ছড়িয়ে দেওয়া (টেক্সচারের কিনারায় সাদা/কালো দাগ এড়াতে); সব পিক্সেল অস্বচ্ছ হয় */
-function bleed(px: Uint8Array, W: number, H: number, iters: number): Uint8Array {
+export function bleed(px: Uint8Array, W: number, H: number, iters: number): Uint8Array {
   const out = new Uint8Array(px), ok = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) ok[i] = px[i * 4 + 3] >= A_T ? 1 : 0;
   let sr = 0, sg = 0, sb = 0, sn = 0; for (let i = 0; i < W * H; i++) if (ok[i]) { sr += px[i * 4]; sg += px[i * 4 + 1]; sb += px[i * 4 + 2]; sn++; }
   const avg = sn ? [sr / sn, sg / sn, sb / sn] : [128, 128, 128];
@@ -43,7 +45,7 @@ function bleed(px: Uint8Array, W: number, H: number, iters: number): Uint8Array 
   return out;
 }
 /** শুধু চরিত্রের পিক্সেল ধরে ঝাপসা (integral image): কিনারায় পটভূমির রং মেশে না */
-function maskedBlur(rgba: Uint8Array, mask: Uint8Array, W: number, H: number, r: number): Uint8Array {
+export function maskedBlur(rgba: Uint8Array, mask: Uint8Array, W: number, H: number, r: number): Uint8Array {
   const S = (W + 1) * (H + 1), I = [new Float64Array(S), new Float64Array(S), new Float64Array(S), new Float64Array(S)];
   for (let y = 0; y < H; y++) { let a = 0, b = 0, c = 0, m = 0; for (let x = 0; x < W; x++) { const i = y * W + x, k = mask[i]; a += rgba[i * 4] * k; b += rgba[i * 4 + 1] * k; c += rgba[i * 4 + 2] * k; m += k; const o = (y + 1) * (W + 1) + x + 1, u = y * (W + 1) + x + 1; I[0][o] = I[0][u] + a; I[1][o] = I[1][u] + b; I[2][o] = I[2][u] + c; I[3][o] = I[3][u] + m; } }
   const out = new Uint8Array(W * H * 4), q = (t: Float64Array, x0: number, y0: number, x1: number, y1: number) => t[(y1 + 1) * (W + 1) + x1 + 1] - t[y0 * (W + 1) + x1 + 1] - t[(y1 + 1) * (W + 1) + x0] + t[y0 * (W + 1) + x0];

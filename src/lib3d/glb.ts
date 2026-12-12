@@ -28,9 +28,9 @@ export function encodePng(rgba: Uint8Array, w: number, h: number): Uint8Array {
 
 export const GLB_FRAMES = 24;
 /** GLB বাইট তৈরি। png = টেক্সচারের PNG বাইট (না দিলে নিজস্ব এনকোডার)। */
-export function buildGlb(c: Char3D, png?: Uint8Array): Uint8Array {
+export function buildGlb(c: Char3D, png?: Uint8Array, clay = false): Uint8Array {
   const nV = c.pos.length / 3, nJ = c.joints.length;
-  const img = png ?? encodePng(c.tex.rgba, c.tex.w, c.tex.h);
+  const tx = clay && c.texClay ? c.texClay : c.tex, img = png ?? encodePng(tx.rgba, tx.w, tx.h);
   // ---- বাইনারি বাফার ও accessor
   const parts: { data: Uint8Array; target?: number }[] = [], views: any[] = [], acc: any[] = []; let off = 0;
   const addView = (data: Uint8Array, target?: number) => { const pad = (4 - (off % 4)) % 4; off += pad; parts.push({ data: new Uint8Array(pad) }); const v: any = { buffer: 0, byteOffset: off, byteLength: data.length }; if (target) v.target = target; views.push(v); parts.push({ data }); off += data.length; return views.length - 1; };
@@ -66,7 +66,7 @@ export function buildGlb(c: Char3D, png?: Uint8Array): Uint8Array {
     skins: [{ name: "Rig", joints: Array.from({ length: nJ }, (_, j) => 1 + j), skeleton: 1, inverseBindMatrices: aIbm }],
     materials: [{ name: "Skin", pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 1 }, doubleSided: true }],
     textures: [{ source: 0, sampler: 0 }], images: [{ bufferView: imgView, mimeType: "image/png" }], samplers: [{ magFilter: 9729, minFilter: 9729, wrapS: 33071, wrapT: 33071 }],
-    animations: [{ name: "Walk", samplers, channels }],
+    ...(c.static ? {} : { animations: [{ name: "Walk", samplers, channels }] }),
     accessors: acc, bufferViews: views, buffers: [{ byteLength: 0 }],
   };
   const total = off; gltf.buffers[0].byteLength = total + ((4 - (total % 4)) % 4);
