@@ -20,7 +20,34 @@ jobs:
       - run: npx tsc --noEmit
         continue-on-error: true
       - run: npx expo prebuild --platform android --no-install
+      - name: Harden APK for old/odd installers (v1+v2+v3 signing, ARM-only native libs)
+        run: |
+          python3 - <<'PY'
+          import re,sys
+          p='android/app/build.gradle'; s=open(p).read()
+          if 'enableV1Signing' not in s:
+              s,n=re.subn(r"(storeFile file\('debug\.keystore'\)\n)", r"\1            enableV1Signing true\n            enableV2Signing true\n            enableV3Signing true\n", s, count=1)
+              if n!=1: print('signingConfigs.debug not found'); sys.exit(1)
+          if 'abiFilters' not in s:
+              s,n=re.subn(r"(defaultConfig \{\n)", r"\1        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }\n", s, count=1)
+              if n!=1: print('defaultConfig not found'); sys.exit(1)
+          open(p,'w').write(s); print('patched build.gradle')
+          PY
       - run: cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - name: Install-ability checks (zip integrity, alignment, signature schemes, SDK levels, ABIs)
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
+          unzip -tq "$APK"
+          $BT/zipalign -c 4 "$APK" && echo "zipalign OK"
+          $BT/apksigner verify -v "$APK" | tee sig.txt
+          grep -q "Verified using v1 scheme (JAR signing): true" sig.txt
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" sig.txt
+          $BT/aapt2 dump badging "$APK" | grep -E "^package:|^sdkVersion|^targetSdkVersion|^native-code|^compileSdkVersion" | tee bad.txt
+          grep -q "^sdkVersion:'24'" bad.txt
+          T=$(sed -n "s/^targetSdkVersion:'\([0-9]*\)'.*/\1/p" bad.txt); test "$T" -ge 33
+          ! unzip -l "$APK" | grep -qE "lib/(x86|x86_64)/"
+          echo "size: $(du -h "$APK" | cut -f1)"
       - name: Verify signing certificate is unchanged (so the APK updates over the old app)
         run: |
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)

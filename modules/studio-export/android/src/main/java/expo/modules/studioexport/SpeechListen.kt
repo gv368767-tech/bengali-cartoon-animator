@@ -58,7 +58,7 @@ object SpeechListen {
           putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
           putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
           putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
-          putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+          putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false) // অনলাইনে বাংলা চলে; অফলাইন-প্যাক থাকলে ফোন নিজেই ব্যবহার করে
           putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.packageName)
         }
         r.startListening(i)
