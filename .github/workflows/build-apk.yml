@@ -43,8 +43,8 @@ jobs:
           $BT/apksigner verify -v "$APK" | tee sig.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" sig.txt
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" sig.txt
-          $BT/aapt2 dump badging "$APK" | grep -E "^package:|^sdkVersion|^targetSdkVersion|^native-code|^compileSdkVersion" | tee bad.txt
-          grep -q "^sdkVersion:'24'" bad.txt
+          $BT/aapt2 dump badging "$APK" | grep -E "^package:|^[mM]?[iI]?[nN]?[sS]dkVersion|^targetSdkVersion|^native-code|^compileSdkVersion" | tee bad.txt
+          grep -qE "^(min)?[sS]dkVersion:'24'" bad.txt
           T=$(sed -n "s/^targetSdkVersion:'\([0-9]*\)'.*/\1/p" bad.txt); test "$T" -ge 33
           ! unzip -l "$APK" | grep -qE "lib/(x86|x86_64)/"
           echo "size: $(du -h "$APK" | cut -f1)"
