@@ -21,6 +21,8 @@ export type StudioExportNative = {
   cartoonProbe(path: string): Promise<string>;
   cartoonFrames(path: string, start: number, count: number, fps: number, levels: number): Promise<number>;
   cartoonReset(): Promise<null>;
+  phoneFlashlight(on: boolean): Promise<void>; phoneOpenApp(name: string): Promise<string>; phoneSetAlarm(hour: number, minute: number, label: string): Promise<void>;
+  phoneSetTimer(seconds: number, label: string): Promise<void>; phoneOpenSettings(kind: string): Promise<void>; phoneMedia(op: string): Promise<void>;
   listen(lang: string): Promise<string>;   // JARVIS: ভয়েস শোনা → JSON-তালিকা (সম্ভাব্য বাক্য)
   stopListen(): Promise<void>;
   ytAuthorize(scopes: string[]): Promise<string>;   // YouTube: Google অনুমোদন → access token (Android ক্লায়েন্ট, secret ছাড়া)

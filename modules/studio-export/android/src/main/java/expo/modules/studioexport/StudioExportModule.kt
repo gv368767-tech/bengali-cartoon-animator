@@ -68,6 +68,14 @@ class StudioExportModule : Module() {
     AsyncFunction("listen") { lang: String, promise: Promise -> SpeechListen.listen(context().applicationContext, lang, promise) }
     AsyncFunction("stopListen") { SpeechListen.stop() }
 
+    // JARVIS ফোন-নিয়ন্ত্রণ (অফিসিয়াল Android ইনটেন্ট; অনুমতি-নিয়ম এড়ানো হয় না)
+    AsyncFunction("phoneFlashlight") { on: Boolean -> PhoneControl.flashlight(context().applicationContext, on) }
+    AsyncFunction("phoneOpenApp") { name: String -> PhoneControl.openApp(context().applicationContext, name) }
+    AsyncFunction("phoneSetAlarm") { hour: Int, minute: Int, label: String -> PhoneControl.setAlarm(context().applicationContext, hour, minute, label) }
+    AsyncFunction("phoneSetTimer") { seconds: Int, label: String -> PhoneControl.setTimer(context().applicationContext, seconds, label) }
+    AsyncFunction("phoneOpenSettings") { kind: String -> PhoneControl.openSettings(context().applicationContext, kind) }
+    AsyncFunction("phoneMedia") { op: String -> PhoneControl.media(context().applicationContext, op) }
+
     // YouTube: Google Play Services অনুমোদন — Android ক্লায়েন্ট (প্যাকেজ+SHA-1), কোনো client secret নেই। ফেরত: ~১ ঘণ্টার access token
     AsyncFunction("ytAuthorize") { scopes: List<String>, promise: Promise ->
       val act = appContext.currentActivity

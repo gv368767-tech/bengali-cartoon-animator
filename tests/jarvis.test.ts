@@ -42,8 +42,8 @@ for (const s of ["নতুন প্রজেক্ট করো", "গল্�
 
 // ইউটিউব: স্ক্রিন খোলে, নিজে আপলোড/পরিবর্তন করে না
 for (const x of ["ইউটিউবে ভিডিও আপলোড করো", "upload to youtube", "আমার সাবস্ক্রাইবার কত", "থাম্বনেইল বানাও", "শর্টস আপলোড করো"]) { const r = act(x); assert.ok(r.action && r.action.t === "nav" && (r.action as any).to === "youtube" && !r.ask, x); assert.ok(!NEEDS_CONSENT(r.action!)); }
-// ছবি তৈরি: সৎ উত্তর
-{ const r = act("একটা ঠাকুরের ছবি তৈরি করো"); assert.ok(!r.action && r.reply.includes("সম্ভব নয়")); }
+// ছবি তৈরি: AI কার্টুন মেকার খোলে
+{ const r = act("একটা ঠাকুরের ছবি তৈরি করো"); assert.equal((r.action as any)?.to, "aiimg", "ছবি তৈরি → AI কার্টুন মেকার"); }
 // অন্যান্য
 assert.equal(act("হ্যালো জার্ভিস").kind, "greet"); assert.equal(act("সাহায্য").kind, "help"); assert.equal(act("what can you do").kind, "help"); assert.equal(act("কলা খাব").kind, "unknown"); assert.equal(act("   ").kind, "unknown");
 // অনেক বিকল্প থেকে চেনা-যায় এমনটি

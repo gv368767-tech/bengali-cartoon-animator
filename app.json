@@ -2,7 +2,7 @@
   "expo": {
     "name": "Bengali Cartoon Studio",
     "slug": "bengali-cartoon-studio",
-    "version": "2.19.2",
+    "version": "2.20.0",
     "orientation": "portrait",
     "splash": {
       "image": "./assets/splash.png",
@@ -14,7 +14,7 @@
     ],
     "android": {
       "package": "com.bengalicartoon.animator",
-      "versionCode": 45,
+      "versionCode": 46,
       "backgroundColor": "#15171c",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -27,7 +27,8 @@
       ],
       "permissions": [
         "android.permission.INTERNET",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "com.android.alarm.permission.SET_ALARM"
       ]
     },
     "icon": "./assets/icon.png",

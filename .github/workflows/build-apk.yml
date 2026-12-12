@@ -70,7 +70,7 @@ jobs:
           $AAPT dump xmltree --file AndroidManifest.xml "$APK" | grep -i "allowBackup" | tee backup.txt
           grep -qE "allowBackup.*=(false|\(type 0x12\)0x0)" backup.txt
       - name: Secret gate - no OAuth client secret in the repo
-        run: "! grep -rInE 'GOCSPX-|client_secret' src App.tsx modules app.json windows/src windows/main.js || (echo 'client secret found'; exit 1)"
+        run: "! grep -rInE 'GOCSPX-|client_secret|AIza[0-9A-Za-z_-]{30,}|sk-ant-|sk-proj-' src App.tsx modules app.json supabase windows/src windows/main.js || (echo 'client secret found'; exit 1)"
       - name: Verify package name and versionCode match the installed app
         run: |
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)

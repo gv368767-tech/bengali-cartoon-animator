@@ -1,7 +1,10 @@
 // JARVIS: বাংলা+ইংরেজি কমান্ড বোঝা (অফলাইন, নিয়ম-ভিত্তিক — কোনো ক্লাউড AI নয়)।
 // নিরাপত্তা-নিয়ম: মোছা ও শেয়ার করার কাজ কখনো সরাসরি হয় না — আগে "ask" (হ্যাঁ/না) লাগে।
-export type Screen = "story" | "hand" | "video" | "library" | "demo" | "home" | "youtube" | "selfdev" | "c3d" | "rig";
+export type Screen = "story" | "hand" | "video" | "library" | "demo" | "home" | "youtube" | "selfdev" | "c3d" | "rig" | "aiimg";
+import { PhoneAct, parseOpenApp, parsePhone } from "./phoneCmd";
+
 export type Action =
+  | { t: "phone"; act: PhoneAct }                        // ফোন-নিয়ন্ত্রণ; alarm/timer-এ অনুমতি লাগে
   | { t: "nav"; to: Screen }
   | { t: "story"; text?: string }
   | { t: "newProject"; name: string }
@@ -13,7 +16,7 @@ export type Action =
 export type Ctx = { projects: { id: string; name: string }[] };
 export type Result = { reply: string; action?: Action; ask?: Action; kind: "action" | "ask" | "info" | "unknown" | "greet" | "help" };
 
-export const NEEDS_CONSENT = (a: Action) => a.t === "deleteProject" || a.t === "shareProject" || (a.t === "selfdev" && a.op === "restore") || a.t === "changeReq";
+export const NEEDS_CONSENT = (a: Action) => a.t === "deleteProject" || a.t === "shareProject" || (a.t === "selfdev" && a.op === "restore") || a.t === "changeReq" || (a.t === "phone" && (a.act.op === "alarm" || a.act.op === "timer"));
 
 const norm = (s: string) => s.toLowerCase().replace(/[।,?!.:;"“”'’‘()\[\]{}\-–—_/\\|*]+/g, " ").replace(/\s+/g, " ").trim();
 const tokens = (s: string) => norm(s).split(" ").filter(Boolean);
@@ -59,6 +62,14 @@ export function parseCommand(raw: string, ctx: Ctx): Result {
   // wake-word বাদ
   text = tokens(text).filter((w) => !WAKE.includes(w)).join(" ") || text;
   const { t, has } = mk(text), proj = findProject(t, ctx.projects);
+
+  // ---- ফোন-নিয়ন্ত্রণ (টর্চ, অ্যালার্ম, টাইমার, সেটিংস, মিউজিক) ----
+  const ph = parsePhone(text);
+  if (ph) {
+    if (ph.act.op === "alarm" && ph.act.h < 0) return { reply: ph.reply, kind: "info" };
+    if (ph.act.op === "timer" && ph.act.sec <= 0) return { reply: ph.reply, kind: "info" };
+    return ph.ask ? { reply: ph.reply, ask: { t: "phone", act: ph.act }, kind: "ask" } : { reply: ph.reply, action: { t: "phone", act: ph.act }, kind: "action" };
+  }
 
   // ---- ধ্বংসাত্মক/শেয়ার: সবসময় অনুমতি চেয়ে ----
   if (has("মুছ", "ডিলিট", "delete", "remove", "ফেলে দাও", "ফেলে দিন")) {
@@ -130,10 +141,12 @@ export function parseCommand(raw: string, ctx: Ctx): Result {
   if (has("ডেমো", "demo")) return { reply: "অ্যানিমেশন ডেমো খুলছি।", action: { t: "nav", to: "demo" }, kind: "action" };
   if (has("হোম", "home", "ফিরে যাও", "ফিরে", "মূল পর্দা", "back")) return { reply: "হোমে ফিরছি।", action: { t: "nav", to: "home" }, kind: "action" };
 
-  // ---- ছবি তৈরি: সৎ উত্তর ----
-  if (has("ছবি", "image", "picture", "photo") && has("তৈরি", "বানাও", "বানিয়ে", "generate", "create", "make", "আঁক")) {
-    return { reply: "বিনামূল্যে ও অফলাইনে নতুন ছবি জেনারেট করা আমার পক্ষে সম্ভব নয়। তবে আপনার নিজের ছবি আমদানি করে চরিত্র বানাতে, বা ছবি থেকে হাতে-আঁকা ভিডিও বানাতে পারি। কোনটা করব?", kind: "info" };
+  // ---- AI ছবি তৈরি: কার্টুন-মেকার খোলে (ব্যাকএন্ড সেট থাকলে তবেই ছবি আসে; পর্দা নিজেই সেটআপ বলে) ----
+  if (has("ছবি", "image", "picture", "photo", "কার্টুন", "cartoon") && has("তৈরি", "বানাও", "বানিয়ে", "generate", "create", "make", "আঁক", "draw")) {
+    return { reply: "AI কার্টুন মেকার খুলছি। বর্ণনা লিখে স্টাইল বেছে নিন। ছবি তৈরির জন্য AI ব্যাকএন্ড সেট থাকতে হয়।", action: { t: "nav", to: "aiimg" }, kind: "action" };
   }
+
+  { const oa = parseOpenApp(text); if (oa) return { reply: oa.reply, action: { t: "phone", act: oa.act }, kind: "action" }; }
 
   if (has("সাহায্য", "help", "কী করতে পারো", "কি করতে পারো", "কী পারো", "what can you do")) return { reply: HELP, kind: "help" };
   if (has("হ্যালো", "hello", "hi", "নমস্কার", "সুপ্রভাত", "কেমন আছ", "হাই")) return { reply: "নমস্কার! আমি জার্ভিস। কী বানাতে চান? গল্প, হাতে আঁকা ভিডিও, নাকি নতুন অ্যানিমেশন?", kind: "greet" };

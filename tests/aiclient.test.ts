@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import { askAI, genImage, isConfigured, cleanConfig, trimHistory, Fetcher } from "../src/lib/aiClient";
+const mk = (status: number, body: any): Fetcher => async () => ({ ok: status < 400, status, text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });
+(async () => {
+  const cfg = cleanConfig({ url: " https://abc.supabase.co/functions/v1/jarvis-ai/ ", anon: " anonkey ", token: "" });
+  assert.equal(cfg.url, "https://abc.supabase.co/functions/v1/jarvis-ai"); assert.ok(isConfigured(cfg)); assert.ok(!isConfigured(null)); assert.ok(!isConfigured(cleanConfig({ url: "http://x" })));
+  let seen: any; const spy: Fetcher = async (u, init) => { seen = { u, init }; return { ok: true, status: 200, text: async () => JSON.stringify({ reply: " হ্যালো! " }) }; };
+  assert.equal(await askAI(cfg, [{ role: "user", content: "হাই" }], "bn", spy), "হ্যালো!");
+  assert.equal(seen.init.headers.authorization, "Bearer anonkey"); assert.equal(JSON.parse(seen.init.body).type, "chat"); assert.ok(!JSON.stringify(seen).includes("GEMINI"), "গোপন কী অ্যাপে নেই");
+  await assert.rejects(askAI(cleanConfig({}), [{ role: "user", content: "x" }], "bn", spy), /ব্যাকএন্ড সেট করা নেই/);
+  await assert.rejects(askAI(cfg, [], "bn", mk(401, { error: "x" })), /anon key/); await assert.rejects(askAI(cfg, [], "bn", mk(404, "nf")), /URL ভুল/); await assert.rejects(askAI(cfg, [], "bn", mk(429, {})), /সীমা শেষ/);
+  await assert.rejects(askAI(cfg, [], "bn", mk(502, { error: "মডেল ব্যস্ত" })), /মডেল ব্যস্ত/); await assert.rejects(askAI(cfg, [], "bn", mk(200, "not json")), /পড়া যায়নি/); await assert.rejects(askAI(cfg, [], "bn", mk(200, { reply: " " })), /উত্তর দেয়নি/);
+  await assert.rejects(askAI(cfg, [], "bn", async () => { throw new Error("net"); }), /ইন্টারনেট/);
+  const img = await genImage(cfg, { prompt: "একটি বিড়াল", style: "কার্টুন", background: "বাগান", scene: "সকাল" }, mk(200, { mime: "image/png", data: "A".repeat(200) })); assert.equal(img.mime, "image/png");
+  await assert.rejects(genImage(cfg, { prompt: " ", style: "", background: "", scene: "" }, spy), /বর্ণনা লিখুন/); await assert.rejects(genImage(cfg, { prompt: "x", style: "", background: "", scene: "" }, mk(200, { data: "short" })), /ছবি পাওয়া যায়নি/);
+  assert.equal(trimHistory(Array.from({ length: 60 }, (_, i) => ({ role: "user" as const, content: String(i) }))).length, 40);
+  console.log("✅ AI ক্লায়েন্ট টেস্ট পাস (কনফিগ, হেডার, গোপন-কী নেই, ত্রুটি-বার্তা, ছবি, ইতিহাস)");
+})();

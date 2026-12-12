@@ -5,6 +5,8 @@ import { BlurMask, Canvas, Circle, Group, Path, Rect, Skia, vec, LinearGradient 
 import * as Speech from "expo-speech";
 import * as FileSystem from "expo-file-system";
 import * as Sharing from "expo-sharing";
+import { askAI, isConfigured, AiConfig, ChatMsg } from "../lib/aiClient";
+import { clearChat, loadAiConfig, loadChat, saveAiConfig, saveChat } from "../lib/aiStore";
 import StudioExport from "../../modules/studio-export";
 import { Action, NEEDS_CONSENT, Screen, confirmAnswer, parseBest, parseCommand } from "../lib/jarvis";
 import { deleteMovie, listMovies, loadMovie } from "../lib/storage";
@@ -23,6 +25,8 @@ export default function JarvisScreen({ onBack, onNav, onStory, onNewProject, onO
   const [msgs, setMsgs] = useState<Msg[]>([{ who: "jarvis", text: "নমস্কার, আমি জার্ভিস। মাইক চেপে বাংলায় বা ইংরেজিতে বলুন, অথবা লিখে নির্দেশ দিন। \"সাহায্য\" বললে সব কাজের তালিকা বলব।" }]);
   const [input, setInput] = useState(""), [mode, setMode] = useState<Mode>("idle"), [lang, setLang] = useState<"bn-IN" | "en-US">("bn-IN");
   const [pending, setPending] = useState<Action | null>(null), [tick, setTick] = useState(0);
+  const [ai, setAi] = useState<AiConfig | null>(null), [hist, setHist] = useState<ChatMsg[]>([]), [showCfg, setShowCfg] = useState(false), [cu, setCu] = useState(""), [ca, setCa] = useState(""), [ct, setCt] = useState("");
+  useEffect(() => { loadAiConfig().then((c) => { setAi(c); if (c) { setCu(c.url); setCa(c.anon); setCt(c.token); } }); loadChat().then(setHist); }, []);
   const scroll = useRef<ScrollView>(null), noBn = useRef(false), voiceId = useRef<string | undefined>(undefined);
 
   useEffect(() => { const id = setInterval(() => setTick((n) => (n + 1) % 100000), 33); return () => clearInterval(id); }, []);
@@ -54,6 +58,17 @@ export default function JarvisScreen({ onBack, onNav, onStory, onNewProject, onO
         if (a.op === "restore") { if (!confirmed) throw new Error("অনুমতি ছাড়া পুনরুদ্ধার করা যাবে না"); const b = (await listBackups(expoFs, ROOT)).find((x) => x.kind === "manual") ?? (await listBackups(expoFs, ROOT))[0]; if (!b) return say("কোনো ব্যাকআপ নেই, তাই কিছু ফেরাতে পারছি না।"); const r = await restoreBackup(expoFs, ROOT, APP_INFO, b.id, true); return say(r.ok ? `${r.restored}টি ফাইল ফিরিয়েছি।` : `পুনরুদ্ধার হয়নি${r.rolledBack ? ", আগের অবস্থায় ফিরেছি" : ""}: ${r.problems[0] ?? ""}`); }
         return;
       }
+      case "phone": {
+        if (!StudioExport) throw new Error("ফোন-নিয়ন্ত্রণ শুধু ইনস্টল করা APK-তে চলে।"); const p = a.act;
+        if ((p.op === "alarm" || p.op === "timer") && !confirmed) throw new Error("অনুমতি ছাড়া অ্যালার্ম/টাইমার সেট করা যাবে না");
+        if (p.op === "flash") return void (await StudioExport.phoneFlashlight(p.on));
+        if (p.op === "openApp") { const name = await StudioExport.phoneOpenApp(p.name); return say(`${name} খুলেছি।`); }
+        if (p.op === "alarm") { await StudioExport.phoneSetAlarm(p.h, p.m, p.label); return say("ঘড়ি-অ্যাপ খুলেছি। সেখানে সময় দেখে নিশ্চিত করুন।"); }
+        if (p.op === "timer") { await StudioExport.phoneSetTimer(p.sec, p.label); return say("ঘড়ি-অ্যাপ খুলেছি। সেখানে টাইমার নিশ্চিত করুন।"); }
+        if (p.op === "settings") return void (await StudioExport.phoneOpenSettings(p.kind));
+        if (p.op === "media") return void (await StudioExport.phoneMedia(p.media));
+        return;
+      }
       case "nav": return onNav(a.to);
       case "story": return onStory(a.text);
       case "newProject": return onNewProject(a.name);
@@ -80,6 +95,13 @@ export default function JarvisScreen({ onBack, onNav, onStory, onNewProject, onO
         setPending(null); // অন্য কথা: আগের অনুরোধ বাতিল, নতুনটা বোঝা
       }
       const { res } = parseBest(alts, ctx);
+      if (res.kind === "unknown" && !res.ask && !res.action) { // কমান্ড নয় → AI চ্যাট
+        if (!isConfigured(ai)) { say(res.reply + " (সাধারণ প্রশ্নের উত্তরের জন্য ⚙ থেকে AI ব্যাকএন্ড সেট করুন।)"); return; }
+        const h = [...hist, { role: "user" as const, content: spoken }]; setHist(h);
+        try { const reply = await askAI(ai, h, lang === "en-US" ? "en" : "bn", (u, i) => fetch(u, i) as any); const h2 = [...h, { role: "assistant" as const, content: reply }]; setHist(h2); void saveChat(h2); say(reply); }
+        catch (e: any) { say("AI থেকে উত্তর আনা যায়নি: " + String(e?.message ?? e)); }
+        return;
+      }
       say(res.reply);
       if (res.ask) setPending(res.ask);
       else if (res.action) await exec(res.action);
@@ -130,6 +152,20 @@ export default function JarvisScreen({ onBack, onNav, onStory, onNewProject, onO
         {bars.map((h, i) => <Rect key={"b" + i} x={cx - 105 + i * 10} y={H - 22 - h / 2} width={5} height={h} color={CY} opacity={0.35 + amp * 0.5} />)}
       </Canvas>
       <Text style={[s.status, { color: mode === "listening" ? "#7dff9a" : CY2 }]}>● {status}</Text>
+      <View style={{ flexDirection: "row", paddingHorizontal: 10, marginBottom: 4 }}>
+        <TouchableOpacity style={s.tab} onPress={() => { if (!isConfigured(ai)) { setShowCfg(true); add({ who: "jarvis", text: "AI চ্যাটের জন্য আগে ব্যাকএন্ড সেট করুন (নিচের ফর্মে)।" }); } else add({ who: "jarvis", text: `AI চ্যাট চালু আছে (${hist.length} বার্তার ইতিহাস)। কমান্ড ছাড়া যেকোনো প্রশ্ন লিখুন বা বলুন।` }); }}><Text style={s.tabT}>💬 AI চ্যাট</Text></TouchableOpacity>
+        <TouchableOpacity style={s.tab} onPress={() => onNav("aiimg")}><Text style={s.tabT}>🎨 কার্টুন মেকার</Text></TouchableOpacity>
+        <TouchableOpacity style={s.tab} onPress={() => add({ who: "jarvis", text: "ফোন-নিয়ন্ত্রণ: \"টর্চ জ্বালাও/নিভাও\", \"সকাল ৭টায় অ্যালার্ম দাও\" (অনুমতি নেব), \"৫ মিনিটের টাইমার\", \"ইউটিউব খোলো\", \"ওয়াইফাই সেটিংস খোলো\", \"পরের গান\", \"গান থামাও\"। রিমাইন্ডার অ্যালার্ম/টাইমার হিসেবে সেট হয়।" })}><Text style={s.tabT}>📱 ফোন কন্ট্রোল</Text></TouchableOpacity>
+        <TouchableOpacity style={[s.tab, { paddingHorizontal: 10 }]} onPress={() => setShowCfg((v) => !v)}><Text style={s.tabT}>⚙</Text></TouchableOpacity>
+      </View>
+      {showCfg ? <View style={s.ask}><Text style={{ color: "#bff3ff", fontWeight: "700", marginBottom: 4 }}>AI সেটিং (API-কী অ্যাপে থাকে না — supabase/README-ai.md)</Text>
+        <TextInput value={cu} onChangeText={setCu} placeholder="ব্যাকএন্ড URL (https://…/functions/v1/jarvis-ai)" placeholderTextColor="#3d6a82" autoCapitalize="none" style={s.input} />
+        <TextInput value={ca} onChangeText={setCa} placeholder="Supabase anon (public) key" placeholderTextColor="#3d6a82" autoCapitalize="none" style={[s.input, { marginTop: 6 }]} />
+        <TextInput value={ct} onChangeText={setCt} placeholder="APP_TOKEN (ঐচ্ছিক)" placeholderTextColor="#3d6a82" autoCapitalize="none" style={[s.input, { marginTop: 6 }]} />
+        <View style={{ flexDirection: "row", marginTop: 8 }}>
+          <TouchableOpacity style={[s.btn, { backgroundColor: CY }]} onPress={async () => { const c = { url: cu.trim().replace(/\/+$/, ""), anon: ca.trim(), token: ct.trim() }; if (!isConfigured(c)) return add({ who: "jarvis", text: "URL https:// দিয়ে শুরু হতে হবে।" }); await saveAiConfig(c); setAi(c); setShowCfg(false); add({ who: "jarvis", text: "AI সেটিং সংরক্ষিত। এবার যেকোনো প্রশ্ন করুন।" }); }}><Text style={[s.btnT, { color: "#021018" }]}>সংরক্ষণ</Text></TouchableOpacity>
+          <TouchableOpacity style={[s.btn, { backgroundColor: "#5a2222", marginLeft: 8 }]} onPress={() => Alert.alert("চ্যাট-ইতিহাস মুছবেন?", `${hist.length}টি বার্তা মুছে যাবে। মুছব?`, [{ text: "না", style: "cancel" }, { text: "হ্যাঁ, মুছুন", style: "destructive", onPress: async () => { await clearChat(); setHist([]); add({ who: "jarvis", text: "চ্যাট-ইতিহাস মুছেছি।" }); } }])}><Text style={s.btnT}>🗑 ইতিহাস</Text></TouchableOpacity>
+        </View></View> : null}
       <ScrollView ref={scroll} style={{ flex: 1, paddingHorizontal: 12 }} contentContainerStyle={{ paddingBottom: 8 }}>
         {msgs.map((m, i) => <View key={i} style={[s.bubble, m.who === "me" ? s.me : s.jv]}><Text style={{ color: m.who === "me" ? "#d8f6ff" : "#bff3ff", fontSize: 15 }}>{m.text}</Text></View>)}
       </ScrollView>
@@ -160,6 +196,7 @@ const s = StyleSheet.create({
   btn: { borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 }, btnT: { color: "#fff", fontWeight: "800" },
   chip: { borderColor: "#0f5a80", borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7, marginRight: 8, height: 34 },
   lang: { borderColor: "#0f5a80", borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5, marginRight: 8 }, langOn: { backgroundColor: CY },
+  tab: { borderColor: "#19d3ff", borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginRight: 6, backgroundColor: "#04243a" }, tabT: { color: "#7df9ff", fontWeight: "700", fontSize: 12 },
   row: { flexDirection: "row", padding: 10, paddingBottom: 18, alignItems: "center" },
   input: { flex: 1, backgroundColor: "#041a2b", color: "#d8f6ff", borderColor: "#0f5a80", borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   send: { backgroundColor: CY, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, marginLeft: 8 },
