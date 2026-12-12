@@ -3,7 +3,7 @@
 import type { Char3D } from "./mesh3d";
 import { bleed, distanceInside, maskedBlur } from "./mesh3d";
 
-export type ReliefOpts = { maxSide?: number; maxTris?: number; depth?: number; detail?: number; heightM?: number };
+export type ReliefOpts = { smooth?: number; maxSide?: number; maxTris?: number; depth?: number; detail?: number; heightM?: number };
 
 function downscale(px: Uint8Array, SW: number, SH: number, W: number, H: number): Uint8Array {
   if (W === SW && H === SH) return new Uint8Array(px);
@@ -59,7 +59,7 @@ export function buildRelief(src: Uint8Array, SW: number, SH: number, opts: Relie
   const dist = distanceInside(fg, W, H), R = Math.max(4, 0.2 * bw), dep = opts.depth ?? 1, amp = 0.032 * bw * (opts.detail ?? 1), edge = 0.3 * R;
   const hb = new Float32Array(N), hz = new Float32Array(N);
   for (let i = 0; i < N; i++) { const d = fg[i] ? dist[i] : 0, pr = d >= R ? R : Math.sqrt(Math.max(0, d * (2 * R - d))); hb[i] = (edge + 0.7 * pr) * dep; const k = Math.min(1, Math.max(0, d / (0.04 * bw))); hz[i] = hb[i] + amp * D[i] * (k * k * (3 - 2 * k)); }
-  const hzS = boxBlur(hz, W, H, 2), hbS = boxBlur(hb, W, H, 2);
+  const hzS = boxBlur(hz, W, H, opts.smooth ?? 2), hbS = boxBlur(hb, W, H, 2);
   // ---- গ্রিড মেশ
   const st = Math.max(1, Math.round(Math.sqrt((area * 4) / (opts.maxTris ?? 24000)))), GW = Math.ceil(W / st), GH = Math.ceil(H / st), VW = GW + 1;
   const inM = (x: number, y: number) => { x = Math.min(W - 1, Math.max(0, Math.round(x))); y = Math.min(H - 1, Math.max(0, Math.round(y))); return fg[y * W + x]; };
