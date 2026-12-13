@@ -1,9 +1,11 @@
 // আঁকার জন্য ছবি লোড: গ্যালারির PNG/JPG/JPEG → (১) রেখা-নির্ণয়ের ছোট পিক্সেল, (২) চূড়ান্ত রঙিন ছবির কপি (≤১৬০০ পিক্সেল)
 import * as FileSystem from "expo-file-system";
 import { AlphaType, ColorType, ImageFormat, Skia } from "@shopify/react-native-skia";
+import { pencilSketch } from "./handDraw";
 import { getUserCharDir, setUserCharDir, userCharKey, userCharPath } from "../art/userPaths";
 
-export type DrawImage = { id: string; key: string; w: number; h: number; rgba: Uint8Array; rw: number; rh: number };
+export type BwImage = { id: string; key: string; w: number; h: number };
+export type DrawImage = { id: string; key: string; w: number; h: number; rgba: Uint8Array; rw: number; rh: number; bw?: BwImage };
 
 export async function loadDrawImage(uri: string): Promise<DrawImage> {
   if (!getUserCharDir()) setUserCharDir((FileSystem.documentDirectory ?? "") + "userchars/");
@@ -20,6 +22,16 @@ export async function loadDrawImage(uri: string): Promise<DrawImage> {
   if (!px) throw new Error("ছবির পিক্সেল পড়া যায়নি।");
   const id = "draw_" + Date.now().toString(36);
   await FileSystem.writeAsStringAsync(userCharPath(id), big.snap.encodeToBase64(ImageFormat.PNG, 100), { encoding: FileSystem.EncodingType.Base64 });
-  return { id, key: userCharKey(id), w: big.w, h: big.h, rgba: new Uint8Array(px), rw: small.w, rh: small.h };
+  // সাদা-কালো পেন্সিল-স্কেচ কপি (আলাদা ফাইল)। ব্যর্থ হলে শুধু রঙিন মোড থাকবে — অ্যাপ বন্ধ হবে না।
+  let bw: BwImage | undefined;
+  try {
+    const mid = draw(1100), mpx = mid.snap.readPixels(0, 0, { width: mid.w, height: mid.h, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul }) as Uint8Array | null;
+    if (mpx) {
+      const sk = pencilSketch(mpx, mid.w, mid.h), bid = id + "_bw";
+      const im = Skia.Image.MakeImage({ width: mid.w, height: mid.h, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Opaque }, Skia.Data.fromBytes(sk), mid.w * 4);
+      if (im) { await FileSystem.writeAsStringAsync(userCharPath(bid), im.encodeToBase64(ImageFormat.PNG, 100), { encoding: FileSystem.EncodingType.Base64 }); bw = { id: bid, key: userCharKey(bid), w: mid.w, h: mid.h }; }
+    }
+  } catch { bw = undefined; }
+  return { id, key: userCharKey(id), w: big.w, h: big.h, rgba: new Uint8Array(px), rw: small.w, rh: small.h, bw };
 }
-export async function cleanDrawImage(id: string) { try { await FileSystem.deleteAsync(userCharPath(id), { idempotent: true }); } catch { /* */ } }
+export async function cleanDrawImage(id: string) { for (const f of [id, id + "_bw"]) { try { await FileSystem.deleteAsync(userCharPath(f), { idempotent: true }); } catch { /* */ } } }

@@ -6,7 +6,7 @@ import { L, PA, R, G } from "../art/shapes";
 
 export type Pt = [number, number];
 export type Extracted = { strokes: Pt[][]; w: number; h: number; outlineCount: number; paint?: Paint };
-export type ExtractOpts = { maxSide?: number; detail?: number }; // detail 0..1 (বেশি = আরও খুঁটিনাটি রেখা)
+export type ExtractOpts = { maxSide?: number; detail?: number; fine?: boolean }; // detail 0..1 (বেশি = আরও খুঁটিনাটি রেখা)
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -146,17 +146,17 @@ const smooth = (s: Pt[]): Pt[] => (s.length < 5 ? s : s.map((p, i) => (i === 0 |
 
 /** মূল কাজ: ছবি → আঁকার-ক্রমে সাজানো রেখার তালিকা */
 export function extractStrokes(rgba: Uint8Array | Uint8ClampedArray, W: number, H: number, o: ExtractOpts = {}): Extracted {
-  const detail = clamp(o.detail ?? 0.5, 0, 1), { gray, alpha, w, h } = prepare(rgba, W, H, o.maxSide ?? 360);
+  const fine = !!o.fine, detail = clamp(o.detail ?? 0.5, 0, 1), { gray, alpha, w, h } = prepare(rgba, W, H, fine ? Math.max(o.maxSide ?? 360, 640) : o.maxSide ?? 360);
   const g = blur3(blur3(gray, w, h), w, h);
   const amag = sobel(blur3(alpha, w, h), w, h); // সিলুয়েট (স্বচ্ছ ছবির বাইরের কিনারা)
-  const mask = cannyMask(g, w, h, 0.94 - 0.2 * detail, 0.45, 9);
+  const mask = cannyMask(g, w, h, 0.94 - (fine ? 0.3 : 0.2) * detail, fine ? 0.4 : 0.45, fine ? 6 : 9);
   const sil = cannyMask(blur3(alpha, w, h), w, h, 0.5, 0.5, 0.04); // স্বচ্ছ ছবির বাইরের রেখা নিশ্চিত রাখা
   for (let i = 0; i < w * h; i++) if (sil[i]) mask[i] = 1;
   for (let x = 0; x < w; x++) { mask[x] = 0; mask[(h - 1) * w + x] = 0; } for (let y = 0; y < h; y++) { mask[y * w] = 0; mask[y * w + w - 1] = 0; }
   thin(mask, w, h);
-  let strokes = trace(mask, w, h, Math.round(22 - 14 * detail)).map((s) => rdp(smooth(s), 1.1));
+  let strokes = trace(mask, w, h, Math.round((fine ? 14 : 22) - (fine ? 9 : 14) * detail)).map((s) => rdp(smooth(s), fine ? 1.3 : 1.1));
   strokes = strokes.filter((s) => s.length >= 2 && strokeLen(s) >= 8);
-  const cap = Math.round(50 + 170 * detail); // সবচেয়ে লম্বা রেখাগুলো রাখা — ছোট টুকরোর জট বাদ
+  const cap = fine ? Math.round(120 + 280 * detail) : Math.round(50 + 170 * detail); // সবচেয়ে লম্বা রেখাগুলো রাখা — ছোট টুকরোর জট বাদ
   if (strokes.length > cap) strokes = strokes.map((s) => ({ s, l: strokeLen(s) })).sort((a, b) => b.l - a.l).slice(0, cap).map((x) => x.s);
   const onSil = (s: Pt[]) => { let c = 0; for (const [x, y] of s) if (amag[Math.round(y) * w + Math.round(x)] * 255 > 40) c++; return c / s.length > 0.5; };
   const lens = strokes.map(strokeLen), sorted = lens.slice().sort((a, b) => b - a), cut = sorted[Math.floor(sorted.length * 0.2)] ?? 0;
@@ -173,6 +173,33 @@ export function extractStrokes(rgba: Uint8Array | Uint8ClampedArray, W: number, 
   };
   const first = order(outline, [0, 0]), second = order(detailS, first.length ? first[first.length - 1][first[first.length - 1].length - 1] : [0, 0]);
   return { strokes: [...first, ...second], w, h, outlineCount: first.length, paint: buildPaint(rgba, W, H) };
+}
+
+
+// ---------------- সাদা-কালো পেন্সিল-স্কেচ (ছবি-ফিল্টার; AI নয়) ----------------
+const boxBlur = (src: Float32Array, w: number, h: number, r: number): Float32Array => { // দ্রুত বক্স-ব্লার (২ পাস)
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h), k = 2 * r + 1;
+  for (let y = 0; y < h; y++) { let sum = 0; for (let x = -r; x <= r; x++) sum += src[y * w + clamp(x, 0, w - 1)];
+    for (let x = 0; x < w; x++) { tmp[y * w + x] = sum / k; sum += src[y * w + clamp(x + r + 1, 0, w - 1)] - src[y * w + clamp(x - r, 0, w - 1)]; } }
+  for (let x = 0; x < w; x++) { let sum = 0; for (let y = -r; y <= r; y++) sum += tmp[clamp(y, 0, h - 1) * w + x];
+    for (let y = 0; y < h; y++) { out[y * w + x] = sum / k; sum += tmp[clamp(y + r + 1, 0, h - 1) * w + x] - tmp[clamp(y - r, 0, h - 1) * w + x]; } }
+  return out;
+};
+/** রঙিন ছবি → পেন্সিল-স্কেচ (গ্রে → উল্টো → ব্লার → কালার-ডজ + কনট্রাস্ট)। স্বচ্ছ অংশ সাদা। ফল: অস্বচ্ছ RGBA, একই মাপ। */
+export function pencilSketch(rgba: Uint8Array | Uint8ClampedArray, W: number, H: number, strength = 1): Uint8Array {
+  const n = W * H, gray = new Float32Array(n), alpha = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const a = rgba[i * 4 + 3] / 255, lum = 0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]; gray[i] = lum * a + 255 * (1 - a); alpha[i] = a; }
+  const inv = new Float32Array(n); for (let i = 0; i < n; i++) inv[i] = 255 - gray[i];
+  const r = Math.max(2, Math.round(Math.max(W, H) / 120)), b = boxBlur(boxBlur(inv, W, H, r), W, H, r);
+  const out = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const dodge = Math.min(255, (gray[i] * 255) / Math.max(1, 255 - b[i]));        // রেখা + নরম ছায়া
+    const tone = 255 * Math.pow(gray[i] / 255, 1.25);                                 // সামান্য আসল-টোন (শেডিং-এর গভীরতা)
+    let v = (0.72 * dodge + 0.28 * tone) / 255; v = clamp((v - 0.06) / 0.88, 0, 1);  // কনট্রাস্ট
+    v = Math.pow(v, 1 + 0.55 * strength); const px = Math.round(255 * (alpha[i] < 0.5 ? 1 : v));
+    out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = px; out[i * 4 + 3] = 255;
+  }
+  return out;
 }
 
 // ---------------- রঙ-এলাকা (অংশ ধরে রঙ ভরার জন্য) ----------------
@@ -231,8 +258,9 @@ export type Speed = "slow" | "normal" | "fast";
 export type PaperBg = "paper" | "notebook" | "canvas";
 export type Ink = "black" | "blue";
 export type Mode = "hand" | "auto";
-export type DrawSettings = { seconds: number; speed: Speed; bg: PaperBg; ink: Ink; pen: number; mode: Mode };
-export const DEFAULTS: DrawSettings = { seconds: 30, speed: "normal", bg: "paper", ink: "black", pen: 3, mode: "hand" };
+export type Style = "color" | "bw"; // color = রেখা + রঙ ভরা; bw = রেখা + সাদা-কালো পেন্সিল-শেডিং
+export type DrawSettings = { seconds: number; speed: Speed; bg: PaperBg; ink: Ink; pen: number; mode: Mode; style: Style };
+export const DEFAULTS: DrawSettings = { seconds: 30, speed: "normal", bg: "paper", ink: "black", pen: 3, mode: "hand", style: "color" };
 const DRAW_FRAC: Record<Speed, number> = { slow: 0.55, normal: 0.46, fast: 0.36 };   // রেখা আঁকার অংশ
 const PAINT_FRAC: Record<Speed, number> = { slow: 0.34, normal: 0.34, fast: 0.3 };  // রঙ-ভরা (সারি ধরে মূল ছবি ফোটা)
 

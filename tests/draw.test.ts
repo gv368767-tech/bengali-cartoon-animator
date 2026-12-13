@@ -66,3 +66,21 @@ for (const seconds of [15, 30, 60]) for (const speed of ["slow", "normal", "fast
 for (const bg of ["paper", "notebook", "canvas"] as const) { const s = paperShapes(bg); assert.ok(s.length >= 2 && JSON.stringify(s).indexOf("NaN") < 0); }
 assert.ok(STAGE_W === 1280 && STAGE_H === 720);
 console.log(`✅ হ্যান্ড-ড্রয়িং টেস্ট পাস (${ex.strokes.length}টি রেখা, আউটলাইন ${ex.outlineCount})`);
+
+// ---- পেন্সিল-স্কেচ ফিল্টার ও "অতি বেশি" খুঁটিনাটি ----
+(async () => {
+  const { pencilSketch, extractStrokes, DEFAULTS } = await import("../src/lib/handDraw");
+  const assert = (await import("node:assert")).default;
+  const W = 120, H = 90, px = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, d = (x - 60) ** 2 / 1600 + (y - 45) ** 2 / 900, inside = d < 1; const v = inside ? 40 + 160 * (x / W) : 235; px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = x < 8 ? 0 : 255; }
+  const sk = pencilSketch(px, W, H);
+  assert.equal(sk.length, px.length);
+  let dark = 0, light = 0, alphaOk = true; for (let i = 0; i < W * H; i++) { if (sk[i * 4 + 3] !== 255) alphaOk = false; if (sk[i * 4] < 120) dark++; else if (sk[i * 4] > 220) light++; }
+  assert.ok(alphaOk, "স্কেচ অস্বচ্ছ হতে হবে");
+  assert.ok(dark > 50 && light > 1000, "স্কেচে গাঢ় ও সাদা দুটোই থাকবে");
+  for (let y = 0; y < H; y++) for (let x = 0; x < 6; x++) assert.equal(sk[(y * W + x) * 4], 255, "স্বচ্ছ অংশ সাদা");
+  const a = extractStrokes(px, W, H, { detail: 1 }), b = extractStrokes(px, W, H, { detail: 1, fine: true });
+  assert.ok(b.strokes.length >= a.strokes.length, "fine মোডে কমপক্ষে সমান রেখা");
+  assert.equal(DEFAULTS.style, "color");
+  console.log("✅ draw: পেন্সিল-স্কেচ ও fine-খুঁটিনাটি");
+})();

@@ -26,7 +26,8 @@ export default function HandDrawScreen({ onBack }: { onBack: () => void }) {
 
   const plan: Plan | null = useMemo(() => (ex ? buildPlan(ex, st) : null), [ex, st]);
   const paper = useMemo(() => paperShapes(st.bg), [st.bg]);
-  const shapes = useMemo(() => (plan && img ? [...paper, ...frameShapes(plan, t, { st, imgKey: img.key, imgW: img.w, imgH: img.h })] : paper), [plan, img, t, st, paper]);
+  const view = img ? (st.style === "bw" && img.bw ? img.bw : img) : null; // সাদা-কালো মোডে পেন্সিল-স্কেচ কপি দেখানো/আঁকা হয়
+  const shapes = useMemo(() => (plan && view ? [...paper, ...frameShapes(plan, t, { st, imgKey: view.key, imgW: view.w, imgH: view.h })] : paper), [plan, view, t, st, paper]);
 
   useEffect(() => { // চালানো: সত্যিকারের ঘড়ি ধরে (ফ্রেম ফেলে দিলেও গতি ঠিক থাকে)
     if (!playing || !plan) return; clock.current.last = Date.now();
@@ -35,7 +36,7 @@ export default function HandDrawScreen({ onBack }: { onBack: () => void }) {
   }, [playing, plan, st.seconds]);
   const restart = () => { clock.current.t = 0; setT(0); setPlaying(true); };
 
-  const analyze = (im: DrawImage, d: number) => { const e = extractStrokes(im.rgba, im.rw, im.rh, { maxSide: 420, detail: d }); if (e.strokes.length < 3) throw new Error("ছবিতে আঁকার মতো যথেষ্ট রেখা পাওয়া যায়নি। স্পষ্ট ছবি দিন।"); setEx(e); };
+  const analyze = (im: DrawImage, d: number) => { const e = extractStrokes(im.rgba, im.rw, im.rh, { maxSide: 420, detail: Math.min(d, 1), fine: d > 1 }); if (e.strokes.length < 3) throw new Error("ছবিতে আঁকার মতো যথেষ্ট রেখা পাওয়া যায়নি। স্পষ্ট ছবি দিন।"); setEx(e); };
   const pick = async () => {
     const r = await DocumentPicker.getDocumentAsync({ type: ["image/png", "image/jpeg", "image/jpg"], copyToCacheDirectory: true });
     if (r.canceled || !r.assets?.[0]) return;
@@ -47,7 +48,7 @@ export default function HandDrawScreen({ onBack }: { onBack: () => void }) {
   const pickMusic = async () => { const r = await DocumentPicker.getDocumentAsync({ type: "audio/*", copyToCacheDirectory: true }); if (!r.canceled && r.assets?.[0]) { setMusic({ uri: r.assets[0].uri, name: r.assets[0].name }); setDone(null); } };
   const exportIt = async () => {
     if (!plan || !img) return; setExpBusy(true); setPlaying(false); setPct(0); setDone(null); cancel.current = false;
-    try { const p = await exportDrawing(plan, st, img, music ? { uri: music.uri, vol: mvol } : null, q, (f, m) => { setPct(f); setMsg(m); }, () => cancel.current); setDone(p); Alert.alert("ভিডিও তৈরি", "নিচের \"গ্যালারিতে সেভ\" চাপুন।"); }
+    try { const p = await exportDrawing(plan, st, view ?? img, q, music ? { uri: music.uri, vol: mvol } : null, (f, m) => { setPct(f); setMsg(m); }, () => cancel.current); setDone(p); Alert.alert("ভিডিও তৈরি", "নিচের \"গ্যালারিতে সেভ\" চাপুন।"); }
     catch (e: any) { Alert.alert(cancel.current ? "বাতিল" : "এক্সপোর্ট হয়নি", String(e?.message ?? e)); } finally { setExpBusy(false); }
   };
   const save = async () => { try { const n = await saveToGallery(done!); Alert.alert("সেভ হয়েছে", n); } catch (e: any) { Alert.alert("ত্রুটি", String(e?.message ?? e)); } };
@@ -75,6 +76,12 @@ export default function HandDrawScreen({ onBack }: { onBack: () => void }) {
           <Text style={{ color: C.dim, marginTop: 6, fontSize: 12 }}>অ্যাপ ছবি থেকে {plan.strokes.length}টি রেখা বের করেছে (আগে {Math.min(plan.strokes.length, ex!.outlineCount)}টি বাইরের আউটলাইন, পরে ভেতরের ডিটেইলস)। আগে রেখা আঁকা হয়, তারপর কলম এলাকা ধরে (বড় অংশ আগে, পেছনের জমি শেষে) মূল রঙ ভরে, শেষে পুরো ছবি অপরিবর্তিত দেখা যায়।</Text>
         </> : <Text style={{ color: C.dim, marginTop: 10 }}>একটি ছবি বাছুন — ঠাকুর, মানুষ বা কার্টুন যেকোনো ছবি। সাদা/পরিষ্কার ব্যাকগ্রাউন্ডের ছবিতে সবচেয়ে ভালো হয়।</Text>}
 
+        <Text style={s.h}>ছবির ধরন</Text>
+        <View style={s.row}>
+          <Chip on={st.style === "color"} label="🎨 রঙিন (রেখা + রঙ ভরা)" onPress={() => set("style", "color")} />
+          <Chip on={st.style === "bw"} label="✏️ সাদা-কালো পেন্সিল" onPress={() => { set("style", "bw"); set("ink", "black"); }} />
+        </View>
+        {st.style === "bw" ? <Text style={{ color: img && !img.bw ? C.danger : C.dim, fontSize: 12 }}>{img && !img.bw ? "এই ছবির পেন্সিল-স্কেচ বানানো যায়নি, তাই রঙিনই দেখানো হচ্ছে।" : "অ্যাপ আগে কালো রেখা আঁকবে, তারপর পেন্সিলের ছায়া-শেডিং ধীরে ধীরে ফুটবে। এটা ছবি-ফিল্টার (AI নয়), আসল শিল্পীর শেডিংয়ের সমান নয়।"}</Text> : null}
         <Text style={s.h}>মোড</Text>
         <View style={s.row}><Chip on={st.mode === "hand"} label="✋ হাত ও কলম সহ" onPress={() => set("mode", "hand")} /><Chip on={st.mode === "auto"} label="✨ অটোমেটিক (হাত ছাড়া)" onPress={() => set("mode", "auto")} /></View>
         <Text style={s.h}>ভিডিওর সময়</Text>
@@ -87,7 +94,7 @@ export default function HandDrawScreen({ onBack }: { onBack: () => void }) {
         <View style={s.row}><Chip on={st.ink === "black"} label="⚫ কালো" onPress={() => set("ink", "black")} /><Chip on={st.ink === "blue"} label="🔵 নীল" onPress={() => set("ink", "blue")} />
           {[2, 3, 5, 7].map((v) => <Chip key={v} on={st.pen === v} label={`কলম ${v}`} onPress={() => set("pen", v)} />)}</View>
         <Text style={s.h}>রেখার খুঁটিনাটি</Text>
-        <View style={s.row}>{[[0.3, "কম"], [0.7, "মাঝারি"], [1, "বেশি"]].map(([v, l]) => <Chip key={String(v)} on={detail === v} label={String(l)} onPress={() => redetect(v as number)} />)}</View>
+        <View style={s.row}>{[[0.3, "কম"], [0.7, "মাঝারি"], [1, "বেশি"], [1.5, "অতি বেশি"]].map(([v, l]) => <Chip key={String(v)} on={detail === v} label={String(l)} onPress={() => redetect(v as number)} />)}</View>
         <Text style={s.h}>মিউজিক (ঐচ্ছিক)</Text>
         <View style={s.row}><Chip on={!!music} label={music ? "🎵 " + music.name.slice(0, 22) : "🎵 নিজের গান বাছুন"} onPress={pickMusic} />{music ? <Chip on={false} label="✖ বাদ" onPress={() => setMusic(null)} /> : null}</View>
         {music ? <View style={s.row}>{[0.2, 0.5, 0.8].map((v) => <Chip key={v} on={mvol === v} label={"ভলিউম " + Math.round(v * 100) + "%"} onPress={() => setMvol(v)} />)}</View> : null}
