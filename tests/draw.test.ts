@@ -79,8 +79,12 @@ console.log(`✅ হ্যান্ড-ড্রয়িং টেস্ট প
   assert.ok(alphaOk, "স্কেচ অস্বচ্ছ হতে হবে");
   assert.ok(dark > 50 && light > 1000, "স্কেচে গাঢ় ও সাদা দুটোই থাকবে");
   for (let y = 0; y < H; y++) for (let x = 0; x < 6; x++) assert.equal(sk[(y * W + x) * 4], 255, "স্বচ্ছ অংশ সাদা");
-  const a = extractStrokes(px, W, H, { detail: 1 }), b = extractStrokes(px, W, H, { detail: 1, fine: true });
-  assert.ok(b.strokes.length >= a.strokes.length, "fine মোডে কমপক্ষে সমান রেখা");
+  // fine মোড: ৪ পিক্সেল মোটা কালো দাগ → একটিই রেখা, দাগের মাঝ বরাবর (দ্বিগুণ কিনারা নয়)
+  const L = 200, M = 120, ln = new Uint8Array(L * M * 4).fill(255);
+  for (let y = 58; y < 62; y++) for (let x = 20; x < 180; x++) { const i = (y * L + x) * 4; ln[i] = ln[i + 1] = ln[i + 2] = 20; }
+  const f = extractStrokes(ln, L, M, { detail: 1, fine: true }), horiz = f.strokes.filter((st) => st.length >= 2 && Math.abs(st[0][1] - st[st.length - 1][1]) < 3 && Math.hypot(st[0][0] - st[st.length - 1][0], 0) > 60);
+  assert.equal(horiz.length, 1, "মোটা দাগ = একটি রেখা");
+  const ys = horiz[0].map((q) => q[1]), my = ys.reduce((x, y) => x + y, 0) / ys.length; assert.ok(Math.abs(my - 59.5) < 2.5, "রেখা দাগের মাঝ বরাবর: " + my);
   assert.equal(DEFAULTS.style, "color");
   console.log("✅ draw: পেন্সিল-স্কেচ ও fine-খুঁটিনাটি");
 })();
