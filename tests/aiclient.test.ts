@@ -16,3 +16,13 @@ const mk = (status: number, body: any): Fetcher => async () => ({ ok: status < 4
   assert.equal(trimHistory(Array.from({ length: 60 }, (_, i) => ({ role: "user" as const, content: String(i) }))).length, 40);
   console.log("✅ AI ক্লায়েন্ট টেস্ট পাস (কনফিগ, হেডার, গোপন-কী নেই, ত্রুটি-বার্তা, ছবি, ইতিহাস)");
 })();
+
+// ---- ডিফল্ট ব্যাকএন্ড: প্রকাশ্য মান থাকবে, গোপন কিছু নয় ----
+(async () => {
+  const { DEFAULT_AI, isConfigured } = await import("../src/lib/aiClient");
+  const a = (await import("node:assert/strict")).default;
+  a.ok(isConfigured(DEFAULT_AI)); a.equal(DEFAULT_AI.token, "", "টোকেন কোডে থাকবে না");
+  a.match(DEFAULT_AI.url, /^https:\/\/[a-z0-9]+\.supabase\.co\/functions\/v1\/jarvis-ai$/); a.match(DEFAULT_AI.anon, /^sb_publishable_/);
+  const all = JSON.stringify(DEFAULT_AI); a.ok(!/AIza|sk-ant-|sk-proj-|GOCSPX-|client_secret|service_role/i.test(all), "গোপন কী নেই");
+  console.log("✅ aiclient: ডিফল্ট ব্যাকএন্ড (প্রকাশ্য URL/key, টোকেন ফাঁকা)");
+})();

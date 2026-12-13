@@ -4,6 +4,8 @@ export type ChatMsg = { role: "user" | "assistant"; content: string };
 export type Fetcher = (url: string, init: any) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
 
 export const isConfigured = (c: AiConfig | null): c is AiConfig => !!c && /^https:\/\/[^\s]+$/.test(c.url.trim());
+/** ডিফল্ট ব্যাকএন্ড (আপনার Supabase প্রজেক্ট "bengali-cartoon-jarvis")। URL ও publishable key প্রকাশ্য — গোপন নয়। গোপন টোকেন ও Gemini কী কখনও কোডে নয়: টোকেন ⚙ সেটিং-এ বসে, Gemini কী শুধু Supabase Secrets-এ। */
+export const DEFAULT_AI: AiConfig = { url: "https://whthtbpgdwreifgbnnsa.supabase.co/functions/v1/jarvis-ai", anon: "sb_publishable_C8vapdyQ_zML0QFFGMpeqA_bJdKqyjW", token: "" };
 export const cleanConfig = (c: Partial<AiConfig>): AiConfig => ({ url: (c.url ?? "").trim().replace(/\/+$/, ""), anon: (c.anon ?? "").trim(), token: (c.token ?? "").trim() });
 
 async function call(cfg: AiConfig, body: unknown, f: Fetcher, timeoutMs: number): Promise<any> {
