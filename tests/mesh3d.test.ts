@@ -116,3 +116,16 @@ console.log("✅ 3D (মেশ, কঙ্কাল, হাঁটা, GLB) টে
   assertM.equal(tris, T);
   console.log(`✅ chunkMesh: ${ch.length} খণ্ড, ${tris} ত্রিভুজ অক্ষুণ্ণ`);
 })();
+
+// ---- নতুন 3D অ্যাকশন-লাইব্রেরি (আলাদা মডিউল; অ্যাপে এখনও যুক্ত নয়) ----
+(async () => {
+  const { ACTIONS } = await import("../src/lib3d/actions3d");
+  const a = (await import("node:assert/strict")).default;
+  a.equal(ACTIONS.length, 7);
+  for (const act of ACTIONS) {
+    for (let k = 0; k < 20; k++) { const p = act.pose(k / 20, 1.2); a.equal(p.q.length, 16); for (const q of p.q) { a.ok(q.every(Number.isFinite), act.id + " finite"); a.ok(Math.abs(Math.hypot(...q) - 1) < 1e-6, act.id + " unit quat"); } a.ok(p.rootT.every(Number.isFinite)); }
+    const p0 = act.pose(0, 1.2), p1 = act.pose(0.999999, 1.2); let d = 0; p0.q.forEach((q, i) => q.forEach((v, j) => (d = Math.max(d, Math.abs(v - p1.q[i][j]))))); a.ok(d < 0.02, act.id + " লুপ বন্ধ হয়: " + d);
+  }
+  const ids = new Set(ACTIONS.map((x) => x.id)); a.equal(ids.size, 7);
+  console.log("✅ actions3d: ৭ অ্যাকশন (সসীম, একক-কোয়াটারনিয়ন, লুপ-বন্ধ)");
+})();
