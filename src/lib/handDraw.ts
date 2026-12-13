@@ -5,7 +5,7 @@ import type { Shape } from "../art/shapes";
 import { L, PA, R, G } from "../art/shapes";
 
 export type Pt = [number, number];
-export type Extracted = { strokes: Pt[][]; w: number; h: number; outlineCount: number; paint?: Paint };
+export type Extracted = { strokes: Pt[][]; w: number; h: number; outlineCount: number; paint?: Paint; hatch?: Pt[][] };
 export type ExtractOpts = { maxSide?: number; detail?: number; fine?: boolean }; // detail 0..1 (বেশি = আরও খুঁটিনাটি রেখা)
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -176,7 +176,7 @@ export function extractStrokes(rgba: Uint8Array | Uint8ClampedArray, W: number, 
     return res;
   };
   const first = order(outline, [0, 0]), second = order(detailS, first.length ? first[first.length - 1][first[first.length - 1].length - 1] : [0, 0]);
-  return { strokes: [...first, ...second], w, h, outlineCount: first.length, paint: buildPaint(rgba, W, H) };
+  return { strokes: [...first, ...second], w, h, outlineCount: first.length, paint: buildPaint(rgba, W, H), hatch: hatchStrokes(gray, alpha, w, h) };
 }
 
 
@@ -202,6 +202,43 @@ export function pencilSketch(rgba: Uint8Array | Uint8ClampedArray, W: number, H:
     let v = (0.72 * dodge + 0.28 * tone) / 255; v = clamp((v - 0.06) / 0.88, 0, 1);  // কনট্রাস্ট
     v = Math.pow(v, 1 + 0.55 * strength); const px = Math.round(255 * (alpha[i] < 0.5 ? 1 : v));
     out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = px; out[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+
+// ---------------- পেন্সিলের হ্যাচিং (ছায়া ভরার তির্যক দাগ) ----------------
+/** ছবির গাঢ়তা থেকে কর্ণ-দাগ: হালকা ছায়ায় ১ দিক, গাঢ়ে ক্রস, আরও গাঢ়ে আড়াআড়ি। পাশের দাগ জুড়ে জিগজ্যাগ কলম-টান। AI নয়। */
+export function hatchStrokes(gray: Float32Array, alpha: Float32Array, w: number, h: number): Pt[][] {
+  const vals: number[] = []; for (let i = 0; i < w * h; i += 3) if (alpha[i] > 0.5) vals.push(gray[i]); vals.sort((a, b) => a - b);
+  const bg = vals.length ? vals[Math.floor(vals.length * 0.9)] : 240, tone = boxBlur(gray, w, h, 1);
+  const passes: { thr: number; dir: 0 | 1 | 2 }[] = [{ thr: bg - 48, dir: 0 }, { thr: bg - 105, dir: 1 }, { thr: bg - 150, dir: 2 }];
+  let sp = Math.max(4, Math.round(Math.max(w, h) / 110)), out: Pt[][] = [];
+  for (let attempt = 0; attempt < 4; attempt++, sp = Math.round(sp * 1.35)) {
+    out = []; let pts = 0;
+    for (const { thr, dir } of passes) {
+      let chain: Pt[] | null = null; const flush = () => { if (chain && chain.length >= 2) { out.push(chain); pts += chain.length; } chain = null; };
+      const lines = dir === 2 ? Math.ceil(h / sp) : Math.ceil((w + h) / sp);
+      for (let k = 0; k < lines; k++) {
+        const c = k * sp, runs: [Pt, Pt][] = []; let a: Pt | null = null, last: Pt | null = null, gap = 0;
+        const pt = (t: number): Pt => (dir === 0 ? [t, c - t] : dir === 1 ? [t, t - (c - h)] : [t, c]);
+        const lo = dir === 0 ? Math.max(0, c - (h - 1)) : dir === 1 ? Math.max(0, c - h) : 0, hi = dir === 0 ? Math.min(w - 1, c) : dir === 1 ? Math.min(w - 1, c - 1) : w - 1;
+        for (let t = lo; t <= hi; t++) {
+          const [x, y] = pt(t); if (x < 0 || y < 0 || x >= w || y >= h) continue;
+          const dark = alpha[y * w + x] > 0.5 && tone[y * w + x] < thr;
+          if (dark) { if (!a) a = [x, y]; last = [x, y]; gap = 0; } else if (a && ++gap > 2) { if (Math.hypot(last![0] - a[0], last![1] - a[1]) >= sp) runs.push([a, last!]); a = null; }
+        }
+        if (a && Math.hypot(last![0] - a[0], last![1] - a[1]) >= sp) runs.push([a, last!]);
+        for (const [p0, p1] of runs) { // পাশের দাগের সঙ্গে জিগজ্যাগে জোড়া
+          if (chain) { const e = chain[chain.length - 1], d0 = Math.hypot(e[0] - p0[0], e[1] - p0[1]), d1 = Math.hypot(e[0] - p1[0], e[1] - p1[1]);
+            if (Math.min(d0, d1) <= 2.6 * sp) { chain.push(...(d0 <= d1 ? [p0, p1] : [p1, p0])); continue; } flush(); }
+          chain = [p0, p1];
+        }
+        if (!runs.length) flush();
+      }
+      flush();
+    }
+    if (pts <= 7000) break;
   }
   return out;
 }
@@ -269,14 +306,15 @@ const DRAW_FRAC: Record<Speed, number> = { slow: 0.55, normal: 0.46, fast: 0.36 
 const PAINT_FRAC: Record<Speed, number> = { slow: 0.34, normal: 0.34, fast: 0.3 };  // রঙ-ভরা (সারি ধরে মূল ছবি ফোটা)
 
 export type Plan = {
-  strokes: Pt[][]; w: number; h: number; seconds: number; drawEnd: number; revealEnd: number;
+  strokes: Pt[][]; hatchFrom: number; w: number; h: number; seconds: number; drawEnd: number; revealEnd: number;
   paintStart: number; paintEnd: number; rows: number; paint: Paint;
   starts: number[]; ends: number[]; travelStart: number[]; // প্রতিটি রেখার আঁকা শুরু/শেষ সময় এবং আগে হাত-ভ্রমণ শুরু
   box: { x: number; y: number; w: number; h: number }; // মঞ্চে (1280×720) ছবির জায়গা
 };
 export const STAGE_W = 1280, STAGE_H = 720;
 
-export function buildPlan(ex: Extracted, st: DrawSettings): Plan {
+export function buildPlan(ex0: Extracted, st: DrawSettings): Plan {
+  const hatchOn = st.style === "bw" && !!ex0.hatch?.length, ex: Extracted = hatchOn ? { ...ex0, strokes: [...ex0.strokes, ...ex0.hatch!] } : ex0, hatchFrom = hatchOn ? ex0.strokes.length : ex0.strokes.length;
   const n = ex.strokes.length, drawT = st.seconds * DRAW_FRAC[st.speed];
   const sc = Math.min((STAGE_W - 200) / ex.w, (STAGE_H - 110) / ex.h);
   const box = { w: ex.w * sc, h: ex.h * sc, x: (STAGE_W - ex.w * sc) / 2, y: (STAGE_H - ex.h * sc) / 2 };
@@ -290,7 +328,7 @@ export function buildPlan(ex: Extracted, st: DrawSettings): Plan {
   void k;
   const drawEnd = n ? ends[n - 1] : 0.4, paintStart = drawEnd + 0.3, paintEnd = Math.min(st.seconds * 0.94, paintStart + Math.max(1.5, st.seconds * PAINT_FRAC[st.speed])), revealEnd = paintEnd;
   const paint: Paint = ex.paint ?? { cols: 1, rows: 1, runs: [], cum: [], N: 0, regions: 0 }, rows = paint.rows;
-  return { strokes: ex.strokes, w: ex.w, h: ex.h, seconds: st.seconds, drawEnd, revealEnd, paintStart, paintEnd, rows, paint, starts, ends, travelStart, box };
+  return { strokes: ex.strokes, hatchFrom, w: ex.w, h: ex.h, seconds: st.seconds, drawEnd, revealEnd, paintStart, paintEnd, rows, paint, starts, ends, travelStart, box };
 }
 
 export type Pos = { done: number; partial: Pt[] | null; tip: Pt | null; down: boolean };
@@ -348,6 +386,9 @@ const pathD = (p: Plan, ss: Pt[][]) => { // মসৃণ বাঁকা রে�
   return d;
 };
 export const inkShapes = (p: Plan, ss: Pt[][], ink: Ink, pen: number): Shape[] => (ss.length ? [PA(pathD(p, ss), undefined, INK[ink], pen)] : []);
+const hatchShapes = (p: Plan, ss: Pt[][], pen: number): Shape[] => (ss.length ? [PA(pathD(p, ss), undefined, "#52525c", Math.max(1.1, pen * 0.45))] : []);
+/** রেখা [a,b) — আউটলাইন গাঢ়, হ্যাচিং (hatchFrom থেকে) হালকা সরু পেন্সিল-দাগ */
+export const inkRange = (p: Plan, a: number, b: number, st: DrawSettings): Shape[] => [...inkShapes(p, p.strokes.slice(a, Math.min(b, p.hatchFrom)), st.ink, st.pen), ...hatchShapes(p, p.strokes.slice(Math.max(a, p.hatchFrom), b), st.pen)];
 
 /** কলম + হাত (বাস্তবের মতো হাত নয়, বিশদ কার্টুন-হাত)। tip = ডগার মঞ্চ-স্থানাঙ্ক */
 export function handShapes(tip: Pt, down: boolean, t: number, ink: Ink, pen: number, away = 0): Shape[] {
@@ -399,8 +440,8 @@ export function paintShapes(p: Plan, o: { imgKey: string; imgW: number; imgH: nu
 /** এক ফ্রেমের আকার-তালিকা (কাগজ বাদে, বাকি সব)। baked = কাগজের সঙ্গে আগেই আঁকা রেখার সংখ্যা */
 export function frameShapes(p: Plan, t: number, o: FrameOpts): Shape[] {
   const { st } = o, pos = posAt(p, t), out: Shape[] = [], B = p.box;
-  out.push(...inkShapes(p, p.strokes.slice(o.baked ?? 0, pos.done), st.ink, st.pen));
-  if (pos.partial && pos.partial.length > 1) out.push(...inkShapes(p, [pos.partial], st.ink, st.pen));
+  out.push(...inkRange(p, o.baked ?? 0, pos.done, st));
+  if (pos.partial && pos.partial.length > 1) out.push(...(pos.done >= p.hatchFrom ? hatchShapes(p, [pos.partial], st.pen) : inkShapes(p, [pos.partial], st.ink, st.pen)));
   let handTip: Pt | null = null, down = false;
   if (t >= p.paintEnd) out.push({ t: "img", k: o.imgKey, u: 0, v: 0, pw: o.imgW, ph: o.imgH, x: B.x, y: B.y, w: B.w, h: B.h, e: 0, f: 0, r: 0, s: 1 }); // সম্পূর্ণ মূল ছবি (অপরিবর্তিত)
   else if (t >= p.paintStart) {
@@ -418,4 +459,4 @@ export const doneAt = (p: Plan, t: number) => posAt(p, t).done;
 /** t সময়ে কয়টি রঙ-রান সম্পূর্ণ (এক্সপোর্টে কাগজের সঙ্গে আগে-থেকে-আঁকার জন্য) */
 export const paintRunsAt = (p: Plan, t: number) => (t < p.paintStart ? 0 : t >= p.paintEnd ? p.paint.runs.length : paintAt(p, t).idx);
 /** কাগজ + প্রথম n রেখা + প্রথম m রঙ-রান একসঙ্গে (এক্সপোর্টের স্থির পটভূমি) */
-export const bakedBackdrop = (p: Plan, st: DrawSettings, o: { imgKey: string; imgW: number; imgH: number }, nStrokes: number, nRuns: number): Shape[] => [...paperShapes(st.bg), ...inkShapes(p, p.strokes.slice(0, nStrokes), st.ink, st.pen), ...paintShapes(p, o, 0, nRuns)];
+export const bakedBackdrop = (p: Plan, st: DrawSettings, o: { imgKey: string; imgW: number; imgH: number }, nStrokes: number, nRuns: number): Shape[] => [...paperShapes(st.bg), ...inkRange(p, 0, nStrokes, st), ...paintShapes(p, o, 0, nRuns)];

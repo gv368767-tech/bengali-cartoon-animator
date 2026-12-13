@@ -88,3 +88,22 @@ console.log(`✅ হ্যান্ড-ড্রয়িং টেস্ট প
   assert.equal(DEFAULTS.style, "color");
   console.log("✅ draw: পেন্সিল-স্কেচ ও fine-খুঁটিনাটি");
 })();
+
+// ---- হ্যাচিং: সাদা-কালো মোডে ছায়ার দাগ আঁকা হয়, রঙিন মোডে নয় ----
+(async () => {
+  const { extractStrokes, buildPlan, frameShapes, DEFAULTS } = await import("../src/lib/handDraw");
+  const assert = (await import("node:assert")).default;
+  const W = 140, H = 110, px = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, d = (x - 70) ** 2 / 2000 + (y - 55) ** 2 / 1200, v = d < 1 ? 60 + 90 * d : 240; px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255; }
+  const ex = extractStrokes(px, W, H, { detail: 1, fine: true });
+  assert.ok(ex.hatch && ex.hatch.length >= 1 && ex.hatch.reduce((n, c) => n + c.length, 0) > 20, "গাঢ় অংশে হ্যাচিং দাগ থাকবে: " + ex.hatch?.length);
+  assert.ok(ex.hatch!.every((c) => c.length >= 2 && c.every(([x, y]) => x >= 0 && y >= 0 && x < ex.w && y < ex.h)), "দাগ ছবির ভেতরে");
+  const bw = buildPlan(ex, { ...DEFAULTS, style: "bw" }), col = buildPlan(ex, { ...DEFAULTS, style: "color" });
+  assert.equal(col.hatchFrom, col.strokes.length, "রঙিন মোডে হ্যাচিং নেই");
+  assert.equal(bw.strokes.length, ex.strokes.length + ex.hatch!.length);
+  assert.equal(bw.hatchFrom, ex.strokes.length);
+  assert.ok(bw.ends[bw.ends.length - 1] <= bw.drawEnd + 1e-6 && bw.drawEnd < bw.paintStart, "সময়-ক্রম ঠিক");
+  const mid = frameShapes(bw, bw.drawEnd - 0.01, { st: { ...DEFAULTS, style: "bw" }, imgKey: "k", imgW: 100, imgH: 80 });
+  assert.ok(mid.filter((s: any) => s.t === "path" || s.d).length >= 2, "আউটলাইন ও হ্যাচিং দুই আলাদা পথ");
+  console.log("✅ draw: হ্যাচিং (সাদা-কালো মোডে যোগ, রঙিনে নয়)");
+})();
