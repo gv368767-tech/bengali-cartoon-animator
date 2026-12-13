@@ -102,3 +102,17 @@ for (const name of ["rig_chele", "rig_meye"]) {
 // ছোট PNG এনকোডার: Node-এর zlib দিয়ে উল্টো পড়ে মিলিয়ে দেখা
 { const px = new Uint8Array(70 * 40 * 4).map((_, i) => (i * 7) & 255), p = encodePng(px, 70, 40), pd = new DataView(p.buffer); assert.equal(pd.getUint32(16), 70); assert.equal(pd.getUint32(20), 40); }
 console.log("✅ 3D (মেশ, কঙ্কাল, হাঁটা, GLB) টেস্ট পাস");
+
+// ---- Skia ১৬-বিট ইনডেক্স-সীমা: বড় মেশ খণ্ডে ভাগ ----
+(async () => {
+  const { chunkMesh } = await import("../src/lib3d/skin3d");
+  const assertM = (await import("node:assert/strict")).default;
+  const nV = 150000, T = 120000, idx = new Uint32Array(T * 3); let seed = 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  for (let t = 0; t < T; t++) { const base = Math.floor(rnd() * (nV - 4)); idx[t * 3] = base; idx[t * 3 + 1] = base + 1 + Math.floor(rnd() * 3); idx[t * 3 + 2] = base + 2; }
+  const ch = chunkMesh(idx, idx.length, nV, 60000); let tris = 0, k = 0;
+  assertM.ok(ch.length >= 2, "একাধিক খণ্ড: " + ch.length);
+  for (const c of ch) { assertM.ok(c.used.length <= 60000, "খণ্ডে ≤৬০০০০ ভার্টেক্স"); for (const i of c.idx) assertM.ok(i < c.used.length && i <= 65535); tris += c.idx.length / 3;
+    for (let j = 0; j < c.idx.length; j++, k++) assertM.equal(c.used[c.idx[j]], idx[k], "ক্রম ও মান অক্ষুণ্ণ"); }
+  assertM.equal(tris, T);
+  console.log(`✅ chunkMesh: ${ch.length} খণ্ড, ${tris} ত্রিভুজ অক্ষুণ্ণ`);
+})();

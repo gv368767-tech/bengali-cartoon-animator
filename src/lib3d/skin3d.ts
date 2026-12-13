@@ -100,3 +100,14 @@ export function drawList(c: Char3D, sx: Float32Array, sy: Float32Array, sz: Floa
   }
   return { idx: out, n };
 }
+
+/** ত্রিভুজ-তালিকাকে খণ্ডে ভাগ (প্রতি খণ্ডে ≤ lim ভার্টেক্স), আঁকার ক্রম অক্ষুণ্ণ। Skia-র ১৬-বিট ইনডেক্সের সীমা এড়াতে। used = মূল ভার্টেক্স-নম্বর, idx = খণ্ডের স্থানীয় ইনডেক্স */
+export function chunkMesh(idx: ArrayLike<number>, n: number, nV: number, lim = 60000): { used: number[]; idx: number[] }[] {
+  const out: { used: number[]; idx: number[] }[] = [], loc = new Int32Array(nV).fill(-1); let used: number[] = [], ci: number[] = [];
+  const flush = () => { if (!ci.length) return; out.push({ used, idx: ci }); for (const g of used) loc[g] = -1; used = []; ci = []; };
+  for (let k = 0; k + 2 < n; k += 3) {
+    if (used.length + 3 > lim) flush();
+    for (let j = 0; j < 3; j++) { const g = idx[k + j]; if (loc[g] < 0) { loc[g] = used.length; used.push(g); } ci.push(loc[g]); }
+  }
+  flush(); return out;
+}

@@ -10,7 +10,7 @@ import { atlasImage, onSpriteLoaded } from "../art/spriteImages";
 import { analyse } from "./RigLabScreen";
 import { buildChar3D } from "../lib3d/mesh3d";
 import type { Char3D } from "../lib3d/mesh3d";
-import { WALK_PERIOD, drawList, litColors, project, skinMatrices, skinMesh, standPose, walkPose, runPose } from "../lib3d/skin3d";
+import { WALK_PERIOD, drawList, litColors, project, skinMatrices, skinMesh, standPose, walkPose, runPose, chunkMesh } from "../lib3d/skin3d";
 import { buildRelief } from "../lib3d/relief";
 import { buildGlb } from "../lib3d/glb";
 
@@ -75,9 +75,13 @@ export default function Char3DScreen({ onBack }: { onBack: () => void }) {
     const pose = m.static ? standPose() : run ? runPose(t, m.heightM) : walk ? walkPose(t, m.heightM) : standPose(), { skin, world } = skinMatrices(m, pose); skinMesh(m, skin, P, N); project(m, P, { yaw, pitch, w: cw, h: ch }, sx, sy, sz);
     const tm = useTex && !gray; const col = litColors(m, N, gray || tm), dl = drawList(m, sx, sy, sz); const texPts = tm ? new Array(nV) : null; if (texPts) for (let v = 0; v < nV; v++) texPts[v] = vec(m.uv[v * 2] * m.tex.w, m.uv[v * 2 + 1] * m.tex.h);
     const verts = new Array(nV), colors = new Array(nV); for (let v = 0; v < nV; v++) { verts[v] = vec(sx[v], sy[v]); const g = tm ? Math.min(255, Math.round(col[v * 3] * 1.27)) : 0; colors[v] = tm ? "#" + HEX[g] + HEX[g] + HEX[g] : "#" + HEX[col[v * 3]] + HEX[col[v * 3 + 1]] + HEX[col[v * 3 + 2]]; }
-    const idx = Array.from(dl.idx.subarray(0, dl.n));
+    // Skia Vertices-এর ইনডেক্স ১৬-বিট (সর্বোচ্চ ৬৫৫৩৫ ভার্টেক্স)। বেশি হলে ক্রম ঠিক রেখে ছোট ছোট খণ্ডে ভাগ করা — নইলে মডেল ফাঁকা দেখায়।
+    type Chunk = { verts: any[]; colors: string[]; idx: number[]; texPts: any[] | null };
+    const chunks: Chunk[] = [];
+    if (nV <= 60000) chunks.push({ verts, colors, idx: Array.from(dl.idx.subarray(0, dl.n)), texPts });
+    else for (const c of chunkMesh(dl.idx, dl.n, nV)) chunks.push({ verts: c.used.map((g) => verts[g]), colors: c.used.map((g) => colors[g]), idx: c.idx, texPts: texPts ? c.used.map((g) => texPts[g]) : null });
     let jp: { x: number; y: number }[] = []; if (bones) { const J = new Float32Array(m.joints.length * 3), jx = new Float32Array(m.joints.length), jy = new Float32Array(m.joints.length), jz = new Float32Array(m.joints.length); m.joints.forEach((_, j) => { J[j * 3] = world[j][12]; J[j * 3 + 1] = world[j][13]; J[j * 3 + 2] = world[j][14]; }); project(m, J, { yaw, pitch, w: cw, h: ch }, jx, jy, jz); jp = m.joints.map((_, j) => ({ x: jx[j], y: jy[j] })); }
-    return { verts, colors, idx, jp, texPts };
+    return { chunks, jp };
   }, [cur, yaw, pitch, gray, walk, run, t, bones, cw, ch, useTex, texImg]);
 
   const exportGlb = () => Alert.alert("GLB এক্সপোর্ট", "3D মডেলের GLB ফাইল তৈরি করে শেয়ার-মেনু খুলব। শুধু আপনি বাছা অ্যাপে যাবে। এগোব?", [{ text: "না", style: "cancel" }, { text: "হ্যাঁ", onPress: async () => {
@@ -95,8 +99,9 @@ export default function Char3DScreen({ onBack }: { onBack: () => void }) {
         {err ? <View style={s.err}><Text style={{ color: "#ff8a8a", fontWeight: "700" }}>✗ 3D তৈরি হয়নি</Text><Text style={{ color: "#ffb3b3", marginTop: 4 }}>{err}</Text></View> : null}
         <View style={{ width: cw, height: ch, borderRadius: 12, overflow: "hidden", backgroundColor: "#1c2030", marginTop: 8 }} {...responder.panHandlers}>
           {frame ? <Canvas style={{ width: cw, height: ch }}>
-            {texMode && frame.texPts && texImg ? <Vertices vertices={frame.verts} textures={frame.texPts} colors={frame.colors} indices={frame.idx} blendMode="modulate"><ImageShader image={texImg} fit="fill" x={0} y={0} width={cur!.tex.w} height={cur!.tex.h} /></Vertices>
-              : <Vertices vertices={frame.verts} colors={frame.colors} indices={frame.idx} />}
+            {frame.chunks.map((ch2, ci) => (texMode && ch2.texPts && texImg
+              ? <Vertices key={"v" + ci} vertices={ch2.verts} textures={ch2.texPts} colors={ch2.colors} indices={ch2.idx} blendMode="modulate"><ImageShader image={texImg} fit="fill" x={0} y={0} width={cur!.tex.w} height={cur!.tex.h} /></Vertices>
+              : <Vertices key={"v" + ci} vertices={ch2.verts} colors={ch2.colors} indices={ch2.idx} />))}
             {bones && frame.jp.length ? <>{model!.joints.map((j, i) => (j.parent >= 0 ? <Line key={"l" + i} p1={vec(frame.jp[j.parent].x, frame.jp[j.parent].y)} p2={vec(frame.jp[i].x, frame.jp[i].y)} color="#00e5ff" strokeWidth={2} /> : null))}
               {frame.jp.map((p, i) => <Circle key={"c" + i} cx={p.x} cy={p.y} r={4} color="#ffd54a" />)}</> : null}
           </Canvas> : <Text style={[s.dim, { padding: 20 }]}>{busy ? "" : "চরিত্র বাছুন"}</Text>}
