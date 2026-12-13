@@ -26,3 +26,23 @@ import { skinMatrices, skinMesh, standPose } from "../src/lib3d/skin3d";
   const flat = new Uint8Array(W * H * 4).fill(200); assert.throws(() => buildRelief(flat, W, H), /বস্তু/);
   console.log("✅ রিলিফ 3D টেস্ট পাস (মাস্ক, মেশ, গভীরতা, GLB স্থির, ত্রুটি-পথ)");
 })();
+
+// ---- সামনের ১৮০° (half) মোড ----
+(() => {
+  const W = 180, H = 220, px = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, dx = x - 90, dy = y - 110, inside = dx * dx / 4900 + dy * dy / 8100 < 1; px[i] = inside ? 200 - Math.abs(dx) : 70; px[i + 1] = inside ? 140 : 140; px[i + 2] = inside ? 70 : 200; px[i + 3] = 255; }
+  const full = buildRelief(px, W, H, { maxTris: 9000 }), half = buildRelief(px, W, H, { maxTris: 9000, half: true });
+  const nV = half.pos.length / 3; for (const v of half.pos) assert.ok(Number.isFinite(v)); for (const v of half.nrm) assert.ok(Number.isFinite(v)); for (const i of half.idx) assert.ok(i < nV, "index");
+  assert.equal(half.tex.h, H, "সামনের টেক্সচার একটাই (পেছনের অর্ধেক নেই)"); assert.equal(full.tex.h, 2 * H);
+  // একই ত্রিভুজ-বাজেটে সামনের ঘরের মাপ ছোট = বেশি খুঁটিনাটি
+  assert.ok(half.stats.step <= full.stats.step, `half step ${half.stats.step} <= full ${full.stats.step}`);
+  let front = 0, backFlat = true; const zs = new Set<number>();
+  for (let t = 0; t < half.idx.length; t += 3) { const a = half.idx[t], b = half.idx[t + 1], c = half.idx[t + 2], az = half.pos[a * 3 + 2], bz = half.pos[b * 3 + 2], cz = half.pos[c * 3 + 2];
+    const ax = half.pos[b * 3] - half.pos[a * 3], ay = half.pos[b * 3 + 1] - half.pos[a * 3 + 1], bx = half.pos[c * 3] - half.pos[a * 3], by = half.pos[c * 3 + 1] - half.pos[a * 3 + 1]; if (ax * by - ay * bx > 0 && (az + bz + cz) / 3 > 0.02) front++;
+    if (az < 0 && bz < 0 && cz < 0) zs.add(Math.round(az * 1e4)); }
+  assert.ok(front > 500, "সামনের ত্রিভুজ"); assert.ok(zs.size <= 2, "পেছন সমতল (একটাই গভীরতা): " + zs.size);
+  assert.ok(half.stats.tris < full.stats.tris * 1.5, "পেছন কম ত্রিভুজে");
+  for (const clay of [false, true]) { const glb = buildGlb(half, undefined, clay), dv = new DataView(glb.buffer, glb.byteOffset, glb.byteLength); assert.equal(dv.getUint32(0, true), 0x46546c67); }
+  void backFlat;
+  console.log(`✅ রিলিফ half: ঘরের মাপ ${half.stats.step} (পূর্ণ ${full.stats.step}), ত্রিভুজ ${half.stats.tris} (পূর্ণ ${full.stats.tris})`);
+})();

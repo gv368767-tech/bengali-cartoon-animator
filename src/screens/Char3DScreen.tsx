@@ -19,6 +19,8 @@ const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 function toBase64(b: Uint8Array): string { let o = ""; for (let i = 0; i < b.length; i += 3) { const n = (b[i] << 16) | ((b[i + 1] ?? 0) << 8) | (b[i + 2] ?? 0); o += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + (i + 1 < b.length ? B64[(n >> 6) & 63] : "=") + (i + 2 < b.length ? B64[n & 63] : "="); } return o; }
 
+/** শুধু সামনের ১৮০°: কোণ -৯০..+৯০ */
+const halfYaw = (y: number) => { const n = ((((y + 180) % 360) + 360) % 360) - 180; return Math.max(-90, Math.min(90, n)); };
 const Chip = ({ on, label, onPress, color }: { on: boolean; label: string; onPress: () => void; color?: string }) => (
   <TouchableOpacity onPress={onPress} style={[s.chip, on && { backgroundColor: color ?? C.accent, borderColor: color ?? C.accent }]}><Text style={{ color: on ? "#111" : C.text, fontWeight: on ? "800" : "500", fontSize: 13 }}>{label}</Text></TouchableOpacity>
 );
@@ -27,8 +29,9 @@ export default function Char3DScreen({ onBack }: { onBack: () => void }) {
   const { width } = useWindowDimensions(), cw = width - 32, ch = Math.min(480, Math.round(cw * 1.3));
   const [src, setSrc] = useState("ub_chele"), [tick, setTick] = useState(0), [model, setModel] = useState<Char3D | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
   const [yaw, setYaw] = useState(0), [pitch, setPitch] = useState(0), [spin, setSpin] = useState(false), [gray, setGray] = useState(false), [walk, setWalk] = useState(false), [run, setRun] = useState(false), [bones, setBones] = useState(false), [useTex, setUseTex] = useState(true), [clay, setClay] = useState(true), [hi, setHi] = useState<Char3D | null>(null), [moving, setMoving] = useState(false), [hiBusy, setHiBusy] = useState(false), [t, setT] = useState(0);
-  const loadedFor = useRef(""), dragRef = useRef({ yaw: 0, pitch: 0 });
+  const isStatic = useRef(false), phase = useRef(0), loadedFor = useRef(""), dragRef = useRef({ yaw: 0, pitch: 0 });
   useEffect(() => { dragRef.current = { yaw, pitch }; }, [yaw, pitch]);
+  useEffect(() => { isStatic.current = !!model?.static; if (model?.static) setYaw((y) => halfYaw(y)); }, [model]);
   useEffect(() => onSpriteLoaded(() => setTick((n) => n + 1)), []);
 
   const make = (im: any) => {
@@ -41,8 +44,8 @@ export default function Char3DScreen({ onBack }: { onBack: () => void }) {
   const makeRel = (im: any) => {
     setBusy(true); setErr(""); setMsg("");
     setTimeout(() => { try { const w = im.width(), h = im.height(), px = im.readPixels(0, 0, { width: w, height: h, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul }); if (!px) throw new Error("ছবির পিক্সেল পড়া যায়নি।");
-      const rgba = new Uint8Array(px.buffer, px.byteOffset, px.byteLength).slice(), m = buildRelief(rgba, w, h); setHi(null); setModel(m); setClay(true); setWalk(false); setRun(false); setBones(false); setMsg("দ্রুত মডেল তৈরি। এবার হাই-কোয়ালিটি মডেল তৈরি হচ্ছে — প্রায় ৩০ সেকেন্ড লাগতে পারে, অপেক্ষা করুন…"); setHiBusy(true);
-      setTimeout(() => { try { const h2 = buildRelief(rgba, w, h, { maxSide: 1400, maxTris: 150000, smooth: 1 }); setHi(h2); setMsg(`✨ হাই-কোয়ালিটি তৈরি: ${h2.stats.verts} ভার্টেক্স, ${h2.stats.tris} ত্রিভুজ। ঘোরানোর সময় দ্রুত মডেল, থামলে হাই-কোয়ালিটি দেখায়।`); } catch (e2: any) { setMsg("হাই-কোয়ালিটি হয়নি, দ্রুত মডেল আছে: " + String(e2?.message ?? e2)); } setHiBusy(false); }, 60); }
+      const rgba = new Uint8Array(px.buffer, px.byteOffset, px.byteLength).slice(), m = buildRelief(rgba, w, h, { half: true }); setHi(null); setModel(m); setClay(true); setWalk(false); setRun(false); setBones(false); setMsg("দ্রুত মডেল তৈরি। এবার হাই-কোয়ালিটি মডেল তৈরি হচ্ছে — প্রায় ৩০ সেকেন্ড লাগতে পারে, অপেক্ষা করুন…"); setHiBusy(true);
+      setTimeout(() => { try { const h2 = buildRelief(rgba, w, h, { maxSide: 1400, maxTris: 240000, smooth: 1, half: true }); setHi(h2); setMsg(`✨ হাই-কোয়ালিটি তৈরি: ${h2.stats.verts} ভার্টেক্স, ${h2.stats.tris} ত্রিভুজ। ঘোরানোর সময় দ্রুত মডেল, থামলে হাই-কোয়ালিটি দেখায়।`); } catch (e2: any) { setMsg("হাই-কোয়ালিটি হয়নি, দ্রুত মডেল আছে: " + String(e2?.message ?? e2)); } setHiBusy(false); }, 60); }
       catch (e: any) { setModel(null); setErr(String(e?.message ?? e)); } setBusy(false); }, 30);
   };
   const pickRel = async () => {
@@ -53,7 +56,7 @@ export default function Char3DScreen({ onBack }: { onBack: () => void }) {
     const r = await DocumentPicker.getDocumentAsync({ type: ["image/png", "image/jpeg", "image/jpg"], copyToCacheDirectory: true }); if (r.canceled || !r.assets?.[0]) return;
     try { const d = await Skia.Data.fromURI(r.assets[0].uri), im = Skia.Image.MakeImageFromEncoded(d); if (!im) throw new Error("ছবিটি পড়া যায়নি। PNG বা JPG দিন।"); loadedFor.current = "picked"; setSrc("picked"); make(im); } catch (e: any) { setErr(String(e?.message ?? e)); }
   };
-  useEffect(() => { if (!walk && !run && !spin) return; const id = setInterval(() => { if (walk || run) setT((x) => (x + (run ? 0.1 : 0.07)) % WALK_PERIOD); if (spin) setYaw((y) => (y + 6) % 360); }, 80); return () => clearInterval(id); }, [walk, run, spin]);
+  useEffect(() => { if (!walk && !run && !spin) return; const id = setInterval(() => { if (walk || run) setT((x) => (x + (run ? 0.1 : 0.07)) % WALK_PERIOD); if (spin) { if (isStatic.current) { phase.current += 0.14; setYaw(80 * Math.sin(phase.current)); } else setYaw((y) => (y + 6) % 360); } }, 80); return () => clearInterval(id); }, [walk, run, spin]);
 
   // সরল টান: শেষ অবস্থান মনে রেখে ঘোরানো
   const last = useRef({ x: 0, y: 0 });
@@ -61,7 +64,7 @@ export default function Char3DScreen({ onBack }: { onBack: () => void }) {
     onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false,
     onPanResponderRelease: () => setMoving(false), onPanResponderTerminate: () => setMoving(false),
     onPanResponderGrant: (e) => { setMoving(true); last.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }; setSpin(false); },
-    onPanResponderMove: (e) => { const dx = e.nativeEvent.pageX - last.current.x, dy = e.nativeEvent.pageY - last.current.y; last.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }; setYaw((y) => (((y - dx * 0.7) % 360) + 360) % 360); setPitch((p) => Math.max(-40, Math.min(40, p + dy * 0.3))); },
+    onPanResponderMove: (e) => { const dx = e.nativeEvent.pageX - last.current.x, dy = e.nativeEvent.pageY - last.current.y; last.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }; setYaw((y) => (isStatic.current ? halfYaw(y - dx * 0.7) : (((y - dx * 0.7) % 360) + 360) % 360)); setPitch((p) => Math.max(-40, Math.min(40, p + dy * 0.3))); },
   }), []);
 
   const cur = model && model.static && hi && !moving && !spin ? hi : model;
@@ -98,10 +101,10 @@ export default function Char3DScreen({ onBack }: { onBack: () => void }) {
               {frame.jp.map((p, i) => <Circle key={"c" + i} cx={p.x} cy={p.y} r={4} color="#ffd54a" />)}</> : null}
           </Canvas> : <Text style={[s.dim, { padding: 20 }]}>{busy ? "" : "চরিত্র বাছুন"}</Text>}
         </View>
-        <Text style={s.dim}>আঙুল টেনে ঘোরান (৩৬০°, ওপর-নিচ সীমিত)। {msg}</Text>
+        <Text style={s.dim}>{cur?.static ? "আঙুল টেনে ঘোরান (সামনের ১৮০°: ডানে-বাঁয়ে ৯০°, ওপর-নিচ সীমিত)।" : "আঙুল টেনে ঘোরান (৩৬০°, ওপর-নিচ সীমিত)।"} {msg}</Text>
         <View style={s.wrap}>
           <Chip on={false} label="সামনে" onPress={() => { setSpin(false); setYaw(0); setPitch(0); }} /><Chip on={false} label="পাশ" onPress={() => { setSpin(false); setYaw(90); setPitch(0); }} />
-          <Chip on={false} label="পিছন" onPress={() => { setSpin(false); setYaw(180); setPitch(0); }} /><Chip on={false} label="৪৫°" onPress={() => { setSpin(false); setYaw(45); setPitch(0); }} />
+          {cur?.static ? <Chip on={false} label="◀ বাঁ ৬০°" onPress={() => { setSpin(false); setYaw(-60); setPitch(0); }} /> : <Chip on={false} label="পিছন" onPress={() => { setSpin(false); setYaw(180); setPitch(0); }} />}<Chip on={false} label="৪৫°" onPress={() => { setSpin(false); setYaw(45); setPitch(0); }} />
           <Chip on={spin} label="🔄 ঘুরুক" onPress={() => setSpin((v) => !v)} />
         </View>
         <View style={s.wrap}>
