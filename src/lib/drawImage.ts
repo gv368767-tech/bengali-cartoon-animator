@@ -17,7 +17,7 @@ export async function loadDrawImage(uri: string): Promise<DrawImage> {
     const s = Skia.Surface.MakeOffscreen(w, h); if (!s) throw new Error("ছবি প্রসেস করা যায়নি (মেমরি কম)");
     const cv = s.getCanvas(); cv.scale(k, k); cv.drawImage(img, 0, 0); s.flush(); return { snap: s.makeImageSnapshot(), w, h };
   };
-  const big = draw(1600), small = draw(520);
+  const big = draw(1600), small = draw(900);
   const px = small.snap.readPixels(0, 0, { width: small.w, height: small.h, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul }) as Uint8Array | null;
   if (!px) throw new Error("ছবির পিক্সেল পড়া যায়নি।");
   const id = "draw_" + Date.now().toString(36);

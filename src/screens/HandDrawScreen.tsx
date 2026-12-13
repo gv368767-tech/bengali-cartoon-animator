@@ -20,7 +20,7 @@ export default function HandDrawScreen({ onBack }: { onBack: () => void }) {
   const [st, setSt] = useState<DrawSettings>(DEFAULTS), [detail, setDetail] = useState(0.7);
   const [t, setT] = useState(0), [playing, setPlaying] = useState(false);
   const [music, setMusic] = useState<{ uri: string; name: string } | null>(null), [mvol, setMvol] = useState(0.5);
-  const [q, setQ] = useState<720 | 1080>(720), [pct, setPct] = useState(0), [msg, setMsg] = useState(""), [expBusy, setExpBusy] = useState(false), [done, setDone] = useState<string | null>(null);
+  const [q, setQ] = useState<720 | 1080>(1080), [pct, setPct] = useState(0), [msg, setMsg] = useState(""), [expBusy, setExpBusy] = useState(false), [done, setDone] = useState<string | null>(null);
   const cancel = useRef(false), clock = useRef({ last: 0, t: 0 });
   const set = <K extends keyof DrawSettings>(k: K, v: DrawSettings[K]) => { setSt((x) => ({ ...x, [k]: v })); setDone(null); };
 

@@ -146,10 +146,14 @@ const smooth = (s: Pt[]): Pt[] => (s.length < 5 ? s : s.map((p, i) => (i === 0 |
 
 /** মূল কাজ: ছবি → আঁকার-ক্রমে সাজানো রেখার তালিকা */
 export function extractStrokes(rgba: Uint8Array | Uint8ClampedArray, W: number, H: number, o: ExtractOpts = {}): Extracted {
-  const fine = !!o.fine, detail = clamp(o.detail ?? 0.5, 0, 1), { gray, alpha, w, h } = prepare(rgba, W, H, fine ? Math.max(o.maxSide ?? 360, 640) : o.maxSide ?? 360);
+  const fine = !!o.fine, detail = clamp(o.detail ?? 0.5, 0, 1), { gray, alpha, w, h } = prepare(rgba, W, H, fine ? Math.max(o.maxSide ?? 360, 900) : o.maxSide ?? 360);
   const g = blur3(blur3(gray, w, h), w, h);
   const amag = sobel(blur3(alpha, w, h), w, h); // সিলুয়েট (স্বচ্ছ ছবির বাইরের কিনারা)
-  const mask = cannyMask(g, w, h, 0.94 - (fine ? 0.3 : 0.2) * detail, fine ? 0.4 : 0.45, fine ? 6 : 9);
+  let mask: Uint8Array;
+  if (fine) { // "অতি বেশি": কালির রেখার মাঝ-বরাবর একক রেখা (ক্যানির দ্বিগুণ-কিনারা নয়) — পেন-ট্রেসিংয়ের মতো পরিষ্কার
+    const local = boxBlur(boxBlur(gray, w, h, Math.max(5, Math.round(Math.max(w, h) / 90))), w, h, 2), thr = 24 - 12 * detail;
+    mask = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) mask[i] = local[i] - gray[i] > thr && gray[i] < 205 ? 1 : 0;
+  } else mask = cannyMask(g, w, h, 0.94 - 0.2 * detail, 0.45, 9);
   const sil = cannyMask(blur3(alpha, w, h), w, h, 0.5, 0.5, 0.04); // স্বচ্ছ ছবির বাইরের রেখা নিশ্চিত রাখা
   for (let i = 0; i < w * h; i++) if (sil[i]) mask[i] = 1;
   for (let x = 0; x < w; x++) { mask[x] = 0; mask[(h - 1) * w + x] = 0; } for (let y = 0; y < h; y++) { mask[y * w] = 0; mask[y * w + w - 1] = 0; }
