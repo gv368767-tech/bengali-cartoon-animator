@@ -59,7 +59,7 @@ function seed(root: string) {
   assert.ok(c.area.includes("গল্প-মেকার") && c.tests.includes("tests/story.test.ts") && c.risks.some((x) => x.includes("সম্মতি"))); assert.equal(c.status, "proposed");
   assert.throws(() => transition(c, "approved", false), /অনুমোদন/); assert.throws(() => transition(c, "built", true), /যাওয়া যায় না/);
   const ap = transition(c, "approved", true); assert.equal(ap.status, "approved"); assert.equal(transition(ap, "built", false).status, "built"); assert.throws(() => transition(transition(c, "rejected", true), "approved", true));
-  await saveChange(fs, root, c); await saveChange(fs, root, ap); const ls = await listChanges(fs, root); assert.equal(ls.length, 1); assert.equal(ls[0].status, "approved"); assert.ok(toIssueMarkdown(ap).includes("- [ ] tests/youtube.test.ts"));
+  await saveChange(fs, root, c); await saveChange(fs, root, ap); const ls = await listChanges(fs, root); assert.equal(ls.length, 1); assert.equal(ls[0].status, "approved"); assert.ok(toIssueMarkdown(ap).includes("- [ ] tests/story.test.ts"));
 
   // ৮) ইতিহাস
   await addHistory(fs, root, { kind: "update", status: "info", title: "t", detail: "d" }); const hist = await getHistory(fs, root); assert.ok(hist.length >= 8); assert.ok(hist.some((x) => x.kind === "restore" && x.status === "fail"), "ব্যর্থ পুনরুদ্ধার ইতিহাসে আছে"); assert.ok(hist.some((x) => x.kind === "backup"));
