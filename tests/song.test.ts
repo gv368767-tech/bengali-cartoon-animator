@@ -33,3 +33,12 @@ const LY = "আমার মনের একতারা বাজে\nপথ �
   assert.throws(() => renderSong({ lyrics: "  ", style: "pop", voice: "male" }), /কথা/);
   console.log("✅ song: WAV হেডার/দৈর্ঘ্য ঠিক");
 })();
+
+// ---- base64 + ভ্যারিয়েন্ট ----
+(async () => {
+  const { toBase64 } = await import("../src/song/b64");
+  for (const n of [0, 1, 2, 3, 4, 5, 1000, 20001]) { const u = new Uint8Array(n).map((_, i) => (i * 37 + 11) & 255); assert.equal(toBase64(u), Buffer.from(u).toString("base64"), "b64 n=" + n); }
+  const a = renderSong({ lyrics: LY, style: "pop", voice: "male", seconds: 10, music: false }), b = renderSong({ lyrics: LY, style: "pop", voice: "male", seconds: 10, music: false, variant: 1 });
+  assert.ok(a.notes.some((n, i) => n.midi !== b.notes[i]?.midi), "ভ্যারিয়েন্টে সুর বদলায়");
+  console.log("✅ song: base64 ও 'নতুন সুর' ভ্যারিয়েন্ট");
+})();

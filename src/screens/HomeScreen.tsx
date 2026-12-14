@@ -8,7 +8,7 @@ import * as FileSystem from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { packProject, unpackProject } from "../lib/projectFile";
 
-export default function HomeScreen({ onOpen, onLibrary, onDemo, onVideo, onStory, onHandDraw, onRigLab, on3D, onSelfDev }: { onOpen: (m: Movie) => void; onLibrary: () => void; onDemo: () => void; onVideo?: () => void; onStory?: () => void; onHandDraw?: () => void; onRigLab?: () => void; on3D?: () => void; onSelfDev?: () => void }) {
+export default function HomeScreen({ onOpen, onLibrary, onDemo, onVideo, onStory, onHandDraw, onRigLab, onSong, on3D, onSelfDev }: { onOpen: (m: Movie) => void; onLibrary: () => void; onDemo: () => void; onVideo?: () => void; onStory?: () => void; onHandDraw?: () => void; onRigLab?: () => void; onSong?: () => void; on3D?: () => void; onSelfDev?: () => void }) {
   const [list, setList] = useState<Meta[]>([]);
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const HP = (FileSystem.documentDirectory ?? "") + "home_hidden.json";
@@ -42,6 +42,7 @@ export default function HomeScreen({ onOpen, onLibrary, onDemo, onVideo, onStory
       </View>
       {onStory ? <TouchableOpacity onPress={onStory} style={[s.lib, { backgroundColor: "#3b2d1d" }]}><Text style={{ color: C.text, fontWeight: "800" }}>🎬 গল্প লিখুন → সম্পূর্ণ কার্টুন ভিডিও তৈরি করুন</Text></TouchableOpacity> : null}
       {onRigLab ? <TouchableOpacity onPress={onRigLab} style={[s.lib, { backgroundColor: "#12303a", borderColor: "#00e5ff", borderWidth: 1 }]}><Text style={{ color: "#aef4ff", fontWeight: "800" }}>🦴 Rig পরীক্ষা (PNG → হাড়-জয়েন্ট, আলাদা অংশ)</Text></TouchableOpacity> : null}
+      {onSong ? <TouchableOpacity onPress={onSong} style={[s.lib, { backgroundColor: "#1d3a2a", borderColor: "#5be39a", borderWidth: 1 }]}><Text style={{ color: "#c8ffe0", fontWeight: "800" }}>🎵 গান বানাও (নিজের কথা → সুর ও কণ্ঠ, অফলাইন)</Text></TouchableOpacity> : null}
       {on3D ? <TouchableOpacity onPress={on3D} style={[s.lib, { backgroundColor: "#2a1f3a", borderColor: "#b388ff", borderWidth: 1 }]}><Text style={{ color: "#e0ccff", fontWeight: "800" }}>🧊 PNG → 3D চরিত্র</Text></TouchableOpacity> : null}
       {onHandDraw ? <TouchableOpacity onPress={onHandDraw} style={[s.lib, { backgroundColor: "#3b1d2d" }]}><Text style={{ color: C.text, fontWeight: "800" }}>✍️ হাতে আঁকা ভিডিও (ছবি → কলম দিয়ে আঁকা MP4)</Text></TouchableOpacity> : null}
       {!hidden.lib ? <View style={s.hrow}><View style={{ flex: 1 }}><TouchableOpacity onPress={onLibrary} style={s.lib}><Text style={{ color: C.text, fontWeight: "700" }}>📚 অ্যাসেট লাইব্রেরি দেখুন ({TOTAL_ASSETS}টি)</Text></TouchableOpacity></View><TouchableOpacity onPress={() => hideBtn("lib", "অ্যাসেট লাইব্রেরি")} style={s.hdel}><Text style={{ fontSize: 18 }}>🗑</Text></TouchableOpacity></View> : null}

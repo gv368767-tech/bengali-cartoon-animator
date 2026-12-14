@@ -138,7 +138,7 @@ export function composeLine(syls: Syl[], st: StyleDef, voice: Voice, seed: numbe
 }
 
 // ---------- ৪+৫) গান রেন্ডার ----------
-export type SongOpts = { lyrics: string; style: SongStyle; voice: Voice; seconds?: number; music?: boolean; vocal?: boolean };
+export type SongOpts = { lyrics: string; style: SongStyle; voice: Voice; seconds?: number; music?: boolean; vocal?: boolean; variant?: number };
 export type SongOut = { pcm: Float32Array; seconds: number; notes: { t: number; dur: number; midi: number }[]; bars: number };
 export function renderSong(o: SongOpts): SongOut {
   const st = STYLES[o.style], spb = 60 / st.bpm, bar = 4, target = Math.max(8, o.seconds ?? 200), withMusic = o.music !== false, withVocal = o.vocal !== false;
@@ -149,7 +149,7 @@ export function renderSong(o: SongOpts): SongOut {
   segs.push({ kind: "intro", beat, bars: 2 }); beat += 2 * bar;
   let si = 0, sung = 0;
   while (secOf(beat) < target - 8 * bar * spb || sung === 0) {
-    const stanza = stanzas[si % stanzas.length], seedBase = hash(stanza.join("|") + o.style + o.voice), notes: Note[] = [];
+    const stanza = stanzas[si % stanzas.length], seedBase = hash(stanza.join("|") + o.style + o.voice) + (o.variant ?? 0) * 7919, notes: Note[] = [];
     stanza.forEach((line, li) => {
       const syls = syllabify(line); if (!syls.length) return;
       const c = composeLine(syls, st, o.voice, seedBase + li * 977, li === stanza.length - 1, beat); notes.push(...c.notes);

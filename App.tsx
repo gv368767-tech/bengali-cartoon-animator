@@ -9,6 +9,7 @@ import VideoCartoonScreen from "./src/screens/VideoCartoonScreen";
 import StoryMakerScreen from "./src/screens/StoryMakerScreen";
 import HandDrawScreen from "./src/screens/HandDrawScreen";
 import RigLabScreen from "./src/screens/RigLabScreen";
+import SongScreen from "./src/screens/SongScreen";
 import Char3DScreen from "./src/screens/Char3DScreen";
 import { loadMovie } from "./src/lib/storage";
 import { newMovie } from "./src/lib/scene";
@@ -44,6 +45,7 @@ export default function App() {
   const [story, setStory] = useState(false);
   const [hand, setHand] = useState(false);
   const [rigLab, setRigLab] = useState(false);
+  const [song, setSong] = useState(false);
   const [c3d, setC3d] = useState(false);
   const [sd, setSd] = useState(false);
   const [storyText, setStoryText] = useState<string | undefined>(undefined);
@@ -54,6 +56,7 @@ export default function App() {
       <StatusBar style="light" />
       {!ready ? null : movie ? <EditorScreen key={movie.id} initial={movie} onBack={() => setMovie(null)} />
         : rigLab ? <RigLabScreen onBack={() => setRigLab(false)} />
+        : song ? <SongScreen onBack={() => setSong(false)} />
         : c3d ? <Char3DScreen onBack={() => setC3d(false)} />
         : sd ? <SelfDevScreen onBack={() => setSd(false)} />
         : hand ? <HandDrawScreen onBack={() => setHand(false)} />
@@ -61,7 +64,7 @@ export default function App() {
         : vid ? <VideoCartoonScreen onBack={() => setVid(false)} onOpen={(m) => { setVid(false); setMovie(m); }} />
         : demo ? <DemoScreen onBack={() => setDemo(false)} />
         : lib ? <LibraryScreen onBack={() => setLib(false)} />
-        : <HomeScreen onOpen={setMovie} onLibrary={() => setLib(true)} onDemo={() => setDemo(true)} onVideo={() => setVid(true)} onStory={() => setStory(true)} onHandDraw={() => setHand(true)} onRigLab={() => setRigLab(true)} on3D={() => setC3d(true)} />}
+        : <HomeScreen onOpen={setMovie} onLibrary={() => setLib(true)} onDemo={() => setDemo(true)} onVideo={() => setVid(true)} onStory={() => setStory(true)} onHandDraw={() => setHand(true)} onRigLab={() => setRigLab(true)} onSong={() => setSong(true)} on3D={() => setC3d(true)} />}
     </></Boundary>
   );
 }
