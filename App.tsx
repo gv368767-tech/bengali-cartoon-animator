@@ -10,7 +10,6 @@ import StoryMakerScreen from "./src/screens/StoryMakerScreen";
 import HandDrawScreen from "./src/screens/HandDrawScreen";
 import RigLabScreen from "./src/screens/RigLabScreen";
 import Char3DScreen from "./src/screens/Char3DScreen";
-import YouTubeScreen from "./src/screens/YouTubeScreen";
 import { loadMovie } from "./src/lib/storage";
 import { newMovie } from "./src/lib/scene";
 import * as FileSystem from "expo-file-system";
@@ -47,10 +46,9 @@ export default function App() {
   const [rigLab, setRigLab] = useState(false);
   const [c3d, setC3d] = useState(false);
   const [sd, setSd] = useState(false);
-  const [yt, setYt] = useState(false);
   const [storyText, setStoryText] = useState<string | undefined>(undefined);
   const [ready, setReady] = useState(false);
-  useEffect(() => { loadUserChars().finally(() => setReady(true)); }, []);   // নিজের ছবির চরিত্রগুলো আগে নিবন্ধন, তারপর পর্দা
+  useEffect(() => { FileSystem.deleteAsync((FileSystem.documentDirectory ?? "") + "yt_state.json", { idempotent: true }).catch(() => {}); /* পুরোনো YouTube লগইন-তথ্য মুছে ফেলা */ loadUserChars().finally(() => setReady(true)); }, []);   // নিজের ছবির চরিত্রগুলো আগে নিবন্ধন, তারপর পর্দা
   return (
     <Boundary><>
       <StatusBar style="light" />
@@ -58,13 +56,12 @@ export default function App() {
         : rigLab ? <RigLabScreen onBack={() => setRigLab(false)} />
         : c3d ? <Char3DScreen onBack={() => setC3d(false)} />
         : sd ? <SelfDevScreen onBack={() => setSd(false)} />
-        : yt ? <YouTubeScreen onBack={() => setYt(false)} />
         : hand ? <HandDrawScreen onBack={() => setHand(false)} />
         : story ? <StoryMakerScreen initialText={storyText} onBack={() => { setStory(false); setStoryText(undefined); }} onOpen={(m) => { setStory(false); setMovie(m); }} />
         : vid ? <VideoCartoonScreen onBack={() => setVid(false)} onOpen={(m) => { setVid(false); setMovie(m); }} />
         : demo ? <DemoScreen onBack={() => setDemo(false)} />
         : lib ? <LibraryScreen onBack={() => setLib(false)} />
-        : <HomeScreen onOpen={setMovie} onLibrary={() => setLib(true)} onDemo={() => setDemo(true)} onVideo={() => setVid(true)} onStory={() => setStory(true)} onHandDraw={() => setHand(true)} onYouTube={() => setYt(true)} onRigLab={() => setRigLab(true)} on3D={() => setC3d(true)} />}
+        : <HomeScreen onOpen={setMovie} onLibrary={() => setLib(true)} onDemo={() => setDemo(true)} onVideo={() => setVid(true)} onStory={() => setStory(true)} onHandDraw={() => setHand(true)} onRigLab={() => setRigLab(true)} on3D={() => setC3d(true)} />}
     </></Boundary>
   );
 }

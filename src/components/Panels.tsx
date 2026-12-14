@@ -256,7 +256,7 @@ export function ExportSheet({ available, busy, progress, msg, result, error, war
         {warnings.map((w) => <Text key={w} style={{ color: C.accent, marginTop: 6, fontSize: 13 }}>⚠ {W[w] ?? w}</Text>)}
         <View style={{ flexDirection: "row", marginTop: 12 }}>
           <TouchableOpacity style={[s.btn, { flex: 1, marginRight: 6, paddingVertical: 17 }]} onPress={onSave}><Text style={[s.btnTxt, { fontSize: 16 }]}>⬇ ডাউনলোড{"\n"}(ফোনে সেভ)</Text></TouchableOpacity>
-          <TouchableOpacity style={[s.btn, { flex: 1, backgroundColor: C.teal, paddingVertical: 17 }]} onPress={onShare}><Text style={[s.btnTxt, { fontSize: 16 }]}>↗ শেয়ার{"\n"}(YouTube/WhatsApp)</Text></TouchableOpacity>
+          <TouchableOpacity style={[s.btn, { flex: 1, backgroundColor: C.teal, paddingVertical: 17 }]} onPress={onShare}><Text style={[s.btnTxt, { fontSize: 16 }]}>↗ শেয়ার{"\n"}(WhatsApp ইত্যাদি)</Text></TouchableOpacity>
         </View>
         <Text style={{ color: C.dim, fontSize: 12, marginTop: 8 }}>ডাউনলোড চাপলে ভিডিও গ্যালারি ও ফাইল-ম্যানেজারের Movies/BengaliCartoonStudio ফোল্ডারে সেভ হয়।</Text></View>)}
     </Sheet>

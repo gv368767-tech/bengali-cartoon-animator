@@ -55,8 +55,8 @@ function seed(root: string) {
   await assert.rejects(deleteBackup(fs, root, b.id, false as any), /অনুমতি/); await assert.rejects(deleteBackup(fs, root, "../movies", true), /অবৈধ/); await deleteBackup(fs, root, b.id, true); assert.ok(!nfs.existsSync(root + "/selfdev/backups/" + b.id)); assert.ok(nfs.existsSync(root + "/movies/a.json"), "মূল ডেটা অক্ষত");
 
   // ৭) পরিবর্তনের অনুরোধ: পরিকল্পনা, অনুমোদন-গেট, ইস্যু-মার্কডাউন
-  const c = planChange("ইউটিউব আপলোডে থাম্বনেইল", "ইউটিউব ম্যানেজারে থাম্বনেইল আপলোড ঠিক করো এবং ইন্টারনেট অনুমতি দেখো", 1000);
-  assert.ok(c.area.includes("ইউটিউব") && c.tests.includes("tests/youtube.test.ts") && c.risks.some((x) => x.includes("সম্মতি"))); assert.equal(c.status, "proposed");
+  const c = planChange("গল্প-মেকারে সংলাপ", "গল্প-মেকারে সংলাপের বক্তা ঠিক করো এবং ইন্টারনেট অনুমতি দেখো", 1000);
+  assert.ok(c.area.includes("গল্প-মেকার") && c.tests.includes("tests/story.test.ts") && c.risks.some((x) => x.includes("সম্মতি"))); assert.equal(c.status, "proposed");
   assert.throws(() => transition(c, "approved", false), /অনুমোদন/); assert.throws(() => transition(c, "built", true), /যাওয়া যায় না/);
   const ap = transition(c, "approved", true); assert.equal(ap.status, "approved"); assert.equal(transition(ap, "built", false).status, "built"); assert.throws(() => transition(transition(c, "rejected", true), "approved", true));
   await saveChange(fs, root, c); await saveChange(fs, root, ap); const ls = await listChanges(fs, root); assert.equal(ls.length, 1); assert.equal(ls[0].status, "approved"); assert.ok(toIssueMarkdown(ap).includes("- [ ] tests/youtube.test.ts"));

@@ -16,7 +16,7 @@ export interface FsLike {
 export type AppInfo = { version: string; versionCode: number; packageName: string };
 export const EXPECTED_PACKAGE = "com.bengalicartoon.animator";
 export const PINNED_CERT_SHA1 = "5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25";
-/** ব্যাকআপে যা যায় (ব্যবহারকারীর কাজ)। YouTube লগইন-তথ্য (yt_state.json) ইচ্ছা করেই বাদ। */
+/** ব্যাকআপে যা যায় (ব্যবহারকারীর কাজ)। অ্যাপের ভেতরের লগইন/সেটিং-ফাইল ইচ্ছা করেই বাদ। */
 export const BACKUP_DIRS = ["movies", "userchars"];
 const SELF = "selfdev";
 /** পথ জোড়া; "file:///" জাতীয় স্কিম অক্ষত রাখে */
@@ -155,7 +155,7 @@ export type Change = { id: string; time: number; title: string; description: str
 const AREAS: [string, string[], string[]][] = [
   ["গল্প-মেকার", ["গল্প", "story", "সংলাপ", "dialogue"], ["tests/story.test.ts"]], ["ভয়েস/লিপ-সিঙ্ক", ["ভয়েস", "voice", "কণ্ঠ", "লিপ", "lip", "tts", "বাংলা কথা"], ["tests/story.test.ts"]],
   ["রিগিং/অ্যানিমেশন", ["রিগ", "rig", "হাত", "পা", "হাঁটা", "walk", "অ্যানিমেশন", "animation"], ["tests/autorig.test.ts"]], ["৩D", ["3d", "৩d", "মেশ", "mesh", "glb"], ["tests/mesh3d.test.ts"]],
-  ["ইউটিউব", ["ইউটিউব", "youtube", "আপলোড", "upload"], ["tests/youtube.test.ts"]], ["ভিডিও এক্সপোর্ট", ["এক্সপোর্ট", "export", "mp4"], ["tests/scene.test.ts"]], ["হাতে-আঁকা ভিডিও", ["আঁকা", "draw", "স্কেচ"], ["tests/draw.test.ts"]],
+  ["ভিডিও এক্সপোর্ট", ["এক্সপোর্ট", "export", "mp4"], ["tests/scene.test.ts"]], ["হাতে-আঁকা ভিডিও", ["আঁকা", "draw", "স্কেচ"], ["tests/draw.test.ts"]],
 ];
 export function planChange(title: string, description: string, time = Date.now()): Change {
   const t = (title + " " + description).toLowerCase(), area: string[] = [], tests = new Set<string>(["npm test (সব পুরোনো টেস্ট)"]);

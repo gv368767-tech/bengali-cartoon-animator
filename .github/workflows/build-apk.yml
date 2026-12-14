@@ -59,7 +59,7 @@ jobs:
           SHA1=$($APKSIGNER verify --print-certs "$APK" | grep -m1 "certificate SHA-1 digest" | sed 's/.*: *//' | tr -d ':' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
           echo "cert SHA-1: $SHA1"
           echo "CERT_SHA1=$SHA1" >> "$GITHUB_ENV"
-      - name: Permission gate - only INTERNET (YouTube) is required; nothing else risky
+      - name: Permission gate - only INTERNET is required; nothing else risky
         run: |
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
           AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)

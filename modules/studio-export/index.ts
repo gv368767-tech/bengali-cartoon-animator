@@ -21,7 +21,6 @@ export type StudioExportNative = {
   cartoonProbe(path: string): Promise<string>;
   cartoonFrames(path: string, start: number, count: number, fps: number, levels: number): Promise<number>;
   cartoonReset(): Promise<null>;
-  ytAuthorize(scopes: string[]): Promise<string>;   // YouTube: Google অনুমোদন → access token (Android ক্লায়েন্ট, secret ছাড়া)
   analyzeAudio(path: string, fps: number): Promise<{ durationMs: number; envelope: number[] }>;
   synthesizeVoice(text: string, outPath: string, rate: number, pitch: number, variant: number): Promise<{ path: string; durationMs: number; envelope: number[] }>;
 };
