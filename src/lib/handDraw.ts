@@ -190,6 +190,30 @@ const boxBlur = (src: Float32Array, w: number, h: number, r: number): Float32Arr
   return out;
 };
 /** রঙিন ছবি → পেন্সিল-স্কেচ (গ্রে → উল্টো → ব্লার → কালার-ডজ + কনট্রাস্ট)। স্বচ্ছ অংশ সাদা। ফল: অস্বচ্ছ RGBA, একই মাপ। */
+/** জাপানি-অ্যানিমের মতো সেল-শেডেড কপি (AI নয়, শুধু ছবি-ফিল্টার): কিনারা রেখে রং মসৃণ → উজ্জ্বলতা কয়েক ধাপে ভাগ → রং একটু গাঢ়। */
+export function celShade(rgba: Uint8Array | Uint8ClampedArray, W: number, H: number, bands = 5): Uint8Array {
+  const n = W * H; let r = new Float32Array(n), g = new Float32Array(n), b = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const a = rgba[i * 4 + 3] / 255; r[i] = rgba[i * 4] * a + 255 * (1 - a); g[i] = rgba[i * 4 + 1] * a + 255 * (1 - a); b[i] = rgba[i * 4 + 2] * a + 255 * (1 - a); }
+  const R = 2, THR = 54;   // কাছাকাছি রঙের প্রতিবেশীদের গড় (কিনারা পার হয় না)
+  for (let it = 0; it < 2; it++) {
+    const nr = new Float32Array(n), ng = new Float32Array(n), nb = new Float32Array(n);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; let sr = 0, sg = 0, sb = 0, c = 0;
+      for (let dy = -R; dy <= R; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;
+        for (let dx = -R; dx <= R; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; const j = yy * W + xx;
+          if (Math.abs(r[j] - r[i]) + Math.abs(g[j] - g[i]) + Math.abs(b[j] - b[i]) < THR) { sr += r[j]; sg += g[j]; sb += b[j]; c++; } } }
+      nr[i] = sr / c; ng[i] = sg / c; nb[i] = sb / c;   // c ≥ 1 (নিজে সবসময় যোগ হয়)
+    }
+    r = nr; g = ng; b = nb;
+  }
+  const out = new Uint8Array(n * 4), nb1 = Math.max(2, bands);
+  for (let i = 0; i < n; i++) {
+    const L = 0.299 * r[i] + 0.587 * g[i] + 0.114 * b[i], Lq = Math.round((L / 255) * nb1) / nb1 * 255, k = (Lq + 6) / (L + 6);
+    const m = (v: number) => Math.max(0, Math.min(255, Lq + (v * k - Lq) * 1.3));   // রং ১.৩× গাঢ়
+    out[i * 4] = m(r[i]); out[i * 4 + 1] = m(g[i]); out[i * 4 + 2] = m(b[i]); out[i * 4 + 3] = 255;
+  }
+  return out;
+}
 export function pencilSketch(rgba: Uint8Array | Uint8ClampedArray, W: number, H: number, strength = 1): Uint8Array {
   const n = W * H, gray = new Float32Array(n), alpha = new Float32Array(n);
   for (let i = 0; i < n; i++) { const a = rgba[i * 4 + 3] / 255, lum = 0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]; gray[i] = lum * a + 255 * (1 - a); alpha[i] = a; }
@@ -299,7 +323,7 @@ export type Speed = "slow" | "normal" | "fast";
 export type PaperBg = "paper" | "notebook" | "canvas";
 export type Ink = "black" | "blue";
 export type Mode = "hand" | "auto";
-export type Style = "color" | "bw"; // color = রেখা + রঙ ভরা; bw = রেখা + সাদা-কালো পেন্সিল-শেডিং
+export type Style = "color" | "bw" | "anime"; // color = রেখা + রঙ ভরা; bw = রেখা + সাদা-কালো পেন্সিল; anime = রেখা + সেল-শেডেড অ্যানিমে রং
 export type DrawSettings = { seconds: number; speed: Speed; bg: PaperBg; ink: Ink; pen: number; mode: Mode; style: Style };
 export const DEFAULTS: DrawSettings = { seconds: 30, speed: "normal", bg: "paper", ink: "black", pen: 3, mode: "hand", style: "color" };
 const DRAW_FRAC: Record<Speed, number> = { slow: 0.55, normal: 0.46, fast: 0.36 };   // রেখা আঁকার অংশ
