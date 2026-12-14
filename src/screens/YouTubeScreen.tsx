@@ -1,4 +1,4 @@
-// JARVIS YouTube চ্যানেল ম্যানেজার: নিজের চ্যানেল। প্রতিটি আপলোডের আগে স্পষ্ট অনুমতি; কিছু মোছে/বদলায় না।
+// YouTube চ্যানেল ম্যানেজার: নিজের চ্যানেল। প্রতিটি আপলোডের আগে স্পষ্ট অনুমতি; কিছু মোছে/বদলায় না।
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, Linking, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import * as FileSystem from "expo-file-system";

@@ -1,4 +1,4 @@
-// JARVIS অ্যাপ-সেবা: স্বাস্থ্য-পরীক্ষা, ব্যাকআপ/পুনরুদ্ধার, পরিবর্তনের অনুরোধ, আপডেট-পরীক্ষা, ইতিহাস।
+// অ্যাপ-সেবা: স্বাস্থ্য-পরীক্ষা, ব্যাকআপ/পুনরুদ্ধার, পরিবর্তনের অনুরোধ, আপডেট-পরীক্ষা, ইতিহাস।
 // নিয়ম: অ্যাপ নিজের কোড বদলায় না, APK ইনস্টল করে না; পুনরুদ্ধার/মোছা/শেয়ার/লিংক-খোলা প্রতিবার আপনার অনুমতি নিয়ে।
 import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Linking, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";

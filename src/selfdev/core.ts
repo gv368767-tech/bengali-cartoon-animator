@@ -1,4 +1,4 @@
-// JARVIS Self-Development মডিউল — মূল অংশ (আলাদা ফোল্ডার, অ্যাপের বাকি কোডে নির্ভর করে না)।
+// Self-Development মডিউল — মূল অংশ (আলাদা ফোল্ডার, অ্যাপের বাকি কোডে নির্ভর করে না)।
 // ফাইল-সিস্টেম "FsLike" দিয়ে ঢোকানো হয়, তাই Node-এ পুরো যুক্তি টেস্ট করা যায়।
 // নিয়ম: কোনো ফাইল মোছা/ওভাররাইট করা শুধু স্পষ্ট consent=true পেলেই; অ্যাপের কোড/APK এই মডিউল বদলায় না।
 
@@ -169,7 +169,7 @@ const chPath = (root: string) => j(root, SELF, "changes.json");
 export const listChanges = async (fs: FsLike, root: string) => (await readJson<Change[]>(fs, chPath(root), [])).slice().reverse();
 export async function saveChange(fs: FsLike, root: string, c: Change): Promise<void> { await fs.mkdirp(j(root, SELF)); const all = await readJson<Change[]>(fs, chPath(root), []); const i = all.findIndex((x) => x.id === c.id); if (i >= 0) all[i] = c; else all.push(c); await fs.writeText(chPath(root), JSON.stringify(all)); await addHistory(fs, root, { kind: "change", status: "info", title: `পরিবর্তনের অনুরোধ: ${c.title}`, detail: `${c.id} → ${c.status}` }); }
 const ALLOWED: Record<ChangeStatus, ChangeStatus[]> = { proposed: ["approved", "rejected"], approved: ["built", "rejected"], rejected: [], built: ["released"], released: [] };
-/** অবস্থা বদল: proposed→approved শুধু ব্যবহারকারীর স্পষ্ট অনুমোদনে (approvedByUser=true); JARVIS নিজে অনুমোদন করতে পারে না */
+/** অবস্থা বদল: proposed→approved শুধু ব্যবহারকারীর স্পষ্ট অনুমোদনে (approvedByUser=true); অ্যাপ নিজে অনুমোদন করতে পারে না */
 export function transition(c: Change, to: ChangeStatus, approvedByUser: boolean): Change {
   if (!ALLOWED[c.status].includes(to)) throw new Error(`${c.status} থেকে ${to}-এ যাওয়া যায় না`);
   if (c.status === "proposed" && to === "approved" && approvedByUser !== true) throw new Error("ব্যবহারকারীর অনুমোদন ছাড়া অনুমোদিত হয় না");
