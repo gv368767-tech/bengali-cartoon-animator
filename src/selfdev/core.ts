@@ -153,9 +153,9 @@ export async function deleteBackup(fs: FsLike, root: string, id: string, consent
 export type ChangeStatus = "proposed" | "approved" | "rejected" | "built" | "released";
 export type Change = { id: string; time: number; title: string; description: string; area: string[]; risks: string[]; tests: string[]; status: ChangeStatus; note: string };
 const AREAS: [string, string[], string[]][] = [
-  ["গল্প-মেকার", ["গল্প", "story", "সংলাপ", "dialogue"], ["tests/story.test.ts"]], ["ভয়েস/লিপ-সিঙ্ক", ["ভয়েস", "voice", "কণ্ঠ", "লিপ", "lip", "tts", "বাংলা কথা"], ["tests/story.test.ts", "tests/jarvis.test.ts"]],
+  ["গল্প-মেকার", ["গল্প", "story", "সংলাপ", "dialogue"], ["tests/story.test.ts"]], ["ভয়েস/লিপ-সিঙ্ক", ["ভয়েস", "voice", "কণ্ঠ", "লিপ", "lip", "tts", "বাংলা কথা"], ["tests/story.test.ts"]],
   ["রিগিং/অ্যানিমেশন", ["রিগ", "rig", "হাত", "পা", "হাঁটা", "walk", "অ্যানিমেশন", "animation"], ["tests/autorig.test.ts"]], ["৩D", ["3d", "৩d", "মেশ", "mesh", "glb"], ["tests/mesh3d.test.ts"]],
-  ["ইউটিউব", ["ইউটিউব", "youtube", "আপলোড", "upload"], ["tests/youtube.test.ts"]], ["JARVIS", ["জার্ভিস", "jarvis", "কমান্ড"], ["tests/jarvis.test.ts"]], ["ভিডিও এক্সপোর্ট", ["এক্সপোর্ট", "export", "mp4"], ["tests/scene.test.ts"]], ["হাতে-আঁকা ভিডিও", ["আঁকা", "draw", "স্কেচ"], ["tests/draw.test.ts"]],
+  ["ইউটিউব", ["ইউটিউব", "youtube", "আপলোড", "upload"], ["tests/youtube.test.ts"]], ["ভিডিও এক্সপোর্ট", ["এক্সপোর্ট", "export", "mp4"], ["tests/scene.test.ts"]], ["হাতে-আঁকা ভিডিও", ["আঁকা", "draw", "স্কেচ"], ["tests/draw.test.ts"]],
 ];
 export function planChange(title: string, description: string, time = Date.now()): Change {
   const t = (title + " " + description).toLowerCase(), area: string[] = [], tests = new Set<string>(["npm test (সব পুরোনো টেস্ট)"]);

@@ -8,7 +8,7 @@ import * as FileSystem from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { packProject, unpackProject } from "../lib/projectFile";
 
-export default function HomeScreen({ onOpen, onLibrary, onDemo, onVideo, onStory, onHandDraw, onJarvis, onYouTube, onRigLab, on3D, onSelfDev }: { onOpen: (m: Movie) => void; onLibrary: () => void; onDemo: () => void; onVideo?: () => void; onStory?: () => void; onHandDraw?: () => void; onJarvis?: () => void; onYouTube?: () => void; onRigLab?: () => void; on3D?: () => void; onSelfDev?: () => void }) {
+export default function HomeScreen({ onOpen, onLibrary, onDemo, onVideo, onStory, onHandDraw, onYouTube, onRigLab, on3D, onSelfDev }: { onOpen: (m: Movie) => void; onLibrary: () => void; onDemo: () => void; onVideo?: () => void; onStory?: () => void; onHandDraw?: () => void; onYouTube?: () => void; onRigLab?: () => void; on3D?: () => void; onSelfDev?: () => void }) {
   const [list, setList] = useState<Meta[]>([]);
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const HP = (FileSystem.documentDirectory ?? "") + "home_hidden.json";
@@ -40,7 +40,6 @@ export default function HomeScreen({ onOpen, onLibrary, onDemo, onVideo, onStory
         <TextInput value={name} onChangeText={setName} placeholder="নতুন ভিডিওর নাম" placeholderTextColor={C.dim} style={s.input} />
         <TouchableOpacity style={s.btn} onPress={create}><Text style={s.btnTxt}>＋ নতুন</Text></TouchableOpacity>
       </View>
-      {onJarvis ? <TouchableOpacity onPress={onJarvis} style={[s.lib, { backgroundColor: "#04283d", borderColor: "#19d3ff", borderWidth: 1 }]}><Text style={{ color: "#7df9ff", fontWeight: "900", letterSpacing: 1 }}>🎙️ J.A.R.V.I.S — ভয়েসে নির্দেশ দিন</Text></TouchableOpacity> : null}
       {onYouTube ? <TouchableOpacity onPress={onYouTube} style={[s.lib, { backgroundColor: "#3a0a0a", borderColor: "#ff4e45", borderWidth: 1 }]}><Text style={{ color: "#ffb4ae", fontWeight: "900" }}>▶️ YouTube ম্যানেজার</Text></TouchableOpacity> : null}
       {onStory ? <TouchableOpacity onPress={onStory} style={[s.lib, { backgroundColor: "#3b2d1d" }]}><Text style={{ color: C.text, fontWeight: "800" }}>🎬 গল্প লিখুন → সম্পূর্ণ কার্টুন ভিডিও তৈরি করুন</Text></TouchableOpacity> : null}
       {onRigLab ? <TouchableOpacity onPress={onRigLab} style={[s.lib, { backgroundColor: "#12303a", borderColor: "#00e5ff", borderWidth: 1 }]}><Text style={{ color: "#aef4ff", fontWeight: "800" }}>🦴 Rig পরীক্ষা (PNG → হাড়-জয়েন্ট, আলাদা অংশ)</Text></TouchableOpacity> : null}

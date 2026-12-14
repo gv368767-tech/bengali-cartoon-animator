@@ -10,9 +10,7 @@ import StoryMakerScreen from "./src/screens/StoryMakerScreen";
 import HandDrawScreen from "./src/screens/HandDrawScreen";
 import RigLabScreen from "./src/screens/RigLabScreen";
 import Char3DScreen from "./src/screens/Char3DScreen";
-import JarvisScreen from "./src/screens/JarvisScreen";
 import YouTubeScreen from "./src/screens/YouTubeScreen";
-import AiImageScreen from "./src/screens/AiImageScreen";
 import { loadMovie } from "./src/lib/storage";
 import { newMovie } from "./src/lib/scene";
 import * as FileSystem from "expo-file-system";
@@ -48,9 +46,7 @@ export default function App() {
   const [hand, setHand] = useState(false);
   const [rigLab, setRigLab] = useState(false);
   const [c3d, setC3d] = useState(false);
-  const [aiImg, setAiImg] = useState(false);
   const [sd, setSd] = useState(false);
-  const [jv, setJv] = useState(false);
   const [yt, setYt] = useState(false);
   const [storyText, setStoryText] = useState<string | undefined>(undefined);
   const [ready, setReady] = useState(false);
@@ -61,20 +57,14 @@ export default function App() {
       {!ready ? null : movie ? <EditorScreen key={movie.id} initial={movie} onBack={() => setMovie(null)} />
         : rigLab ? <RigLabScreen onBack={() => setRigLab(false)} />
         : c3d ? <Char3DScreen onBack={() => setC3d(false)} />
-        : aiImg ? <AiImageScreen onBack={() => setAiImg(false)} />
         : sd ? <SelfDevScreen onBack={() => setSd(false)} />
         : yt ? <YouTubeScreen onBack={() => setYt(false)} />
-        : jv ? <JarvisScreen onBack={() => setJv(false)}
-            onNav={(to) => { setJv(false); if (to === "story") setStory(true); else if (to === "hand") setHand(true); else if (to === "video") setVid(true); else if (to === "library") setLib(true); else if (to === "demo") setDemo(true); else if (to === "youtube") setYt(true); else if (to === "selfdev") setSd(true); else if (to === "c3d") setC3d(true); else if (to === "rig") setRigLab(true); else if (to === "aiimg") setAiImg(true); }}
-            onStory={(tx) => { setStoryText(tx); setJv(false); setStory(true); }}
-            onNewProject={(name) => { setJv(false); setMovie(newMovie(name)); }}
-            onOpenProject={(id) => { loadMovie(id).then((m) => { setJv(false); setMovie(m); }).catch(() => setJv(false)); }} />
         : hand ? <HandDrawScreen onBack={() => setHand(false)} />
         : story ? <StoryMakerScreen initialText={storyText} onBack={() => { setStory(false); setStoryText(undefined); }} onOpen={(m) => { setStory(false); setMovie(m); }} />
         : vid ? <VideoCartoonScreen onBack={() => setVid(false)} onOpen={(m) => { setVid(false); setMovie(m); }} />
         : demo ? <DemoScreen onBack={() => setDemo(false)} />
         : lib ? <LibraryScreen onBack={() => setLib(false)} />
-        : <HomeScreen onOpen={setMovie} onLibrary={() => setLib(true)} onDemo={() => setDemo(true)} onVideo={() => setVid(true)} onStory={() => setStory(true)} onHandDraw={() => setHand(true)} onJarvis={() => setJv(true)} onYouTube={() => setYt(true)} onRigLab={() => setRigLab(true)} on3D={() => setC3d(true)} />}
+        : <HomeScreen onOpen={setMovie} onLibrary={() => setLib(true)} onDemo={() => setDemo(true)} onVideo={() => setVid(true)} onStory={() => setStory(true)} onHandDraw={() => setHand(true)} onYouTube={() => setYt(true)} onRigLab={() => setRigLab(true)} on3D={() => setC3d(true)} />}
     </></Boundary>
   );
 }
