@@ -159,9 +159,9 @@ export default function JarvisScreen({ onBack, onNav, onStory, onNewProject, onO
         <TouchableOpacity style={[s.tab, { paddingHorizontal: 10 }]} onPress={() => setShowCfg((v) => !v)}><Text style={s.tabT}>⚙</Text></TouchableOpacity>
       </View>
       {showCfg ? <View style={s.ask}><Text style={{ color: "#bff3ff", fontWeight: "700", marginBottom: 4 }}>AI সেটিং (API-কী অ্যাপে থাকে না — supabase/README-ai.md)</Text>
-        <TextInput value={cu} onChangeText={setCu} placeholder="ব্যাকএন্ড URL (https://…/functions/v1/jarvis-ai)" placeholderTextColor="#3d6a82" autoCapitalize="none" style={s.input} />
-        <TextInput value={ca} onChangeText={setCa} placeholder="Supabase anon (public) key" placeholderTextColor="#3d6a82" autoCapitalize="none" style={[s.input, { marginTop: 6 }]} />
-        <TextInput value={ct} onChangeText={setCt} placeholder="APP_TOKEN (ঐচ্ছিক)" placeholderTextColor="#3d6a82" autoCapitalize="none" style={[s.input, { marginTop: 6 }]} />
+        <TextInput value={cu} onChangeText={setCu} placeholder="ব্যাকএন্ড URL (https://…/functions/v1/jarvis-ai)" placeholderTextColor="#3d6a82" autoCapitalize="none" autoCorrect={false} style={[s.input, s.cfgIn]} />
+        <TextInput value={ca} onChangeText={setCa} placeholder="Supabase anon (public) key" placeholderTextColor="#3d6a82" autoCapitalize="none" autoCorrect={false} style={[s.input, s.cfgIn, { marginTop: 6 }]} />
+        <TextInput value={ct} onChangeText={setCt} placeholder="APP_TOKEN (ঐচ্ছিক)" placeholderTextColor="#3d6a82" autoCapitalize="none" autoCorrect={false} style={[s.input, s.cfgIn, { marginTop: 6 }]} />
         <View style={{ flexDirection: "row", marginTop: 8 }}>
           <TouchableOpacity style={[s.btn, { backgroundColor: CY }]} onPress={async () => { const c = { url: cu.trim().replace(/\/+$/, ""), anon: ca.trim(), token: ct.trim() }; if (!isConfigured(c)) return add({ who: "jarvis", text: "URL https:// দিয়ে শুরু হতে হবে।" }); await saveAiConfig(c); setAi(c); setShowCfg(false); add({ who: "jarvis", text: "AI সেটিং সংরক্ষিত। এবার যেকোনো প্রশ্ন করুন।" }); }}><Text style={[s.btnT, { color: "#021018" }]}>সংরক্ষণ</Text></TouchableOpacity>
           <TouchableOpacity style={[s.btn, { backgroundColor: "#5a2222", marginLeft: 8 }]} onPress={() => Alert.alert("চ্যাট-ইতিহাস মুছবেন?", `${hist.length}টি বার্তা মুছে যাবে। মুছব?`, [{ text: "না", style: "cancel" }, { text: "হ্যাঁ, মুছুন", style: "destructive", onPress: async () => { await clearChat(); setHist([]); add({ who: "jarvis", text: "চ্যাট-ইতিহাস মুছেছি।" }); } }])}><Text style={s.btnT}>🗑 ইতিহাস</Text></TouchableOpacity>
@@ -198,6 +198,7 @@ const s = StyleSheet.create({
   lang: { borderColor: "#0f5a80", borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5, marginRight: 8 }, langOn: { backgroundColor: CY },
   tab: { borderColor: "#19d3ff", borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginRight: 6, backgroundColor: "#04243a" }, tabT: { color: "#7df9ff", fontWeight: "700", fontSize: 12 },
   row: { flexDirection: "row", padding: 10, paddingBottom: 18, alignItems: "center" },
+  cfgIn: { flex: 0, height: 46, color: "#d8f6ff", textAlignVertical: "center" },
   input: { flex: 1, backgroundColor: "#041a2b", color: "#d8f6ff", borderColor: "#0f5a80", borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   send: { backgroundColor: CY, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, marginLeft: 8 },
   mic: { backgroundColor: "#0f5a80", borderRadius: 30, width: 54, height: 54, alignItems: "center", justifyContent: "center", marginLeft: 8 },

@@ -26,3 +26,18 @@ const mk = (status: number, body: any): Fetcher => async () => ({ ok: status < 4
   const all = JSON.stringify(DEFAULT_AI); a.ok(!/AIza|sk-ant-|sk-proj-|GOCSPX-|client_secret|service_role/i.test(all), "গোপন কী নেই");
   console.log("✅ aiclient: ডিফল্ট ব্যাকএন্ড (প্রকাশ্য URL/key, টোকেন ফাঁকা)");
 })();
+
+// ---- হেডারে বাংলা/ফাঁকা অক্ষর থাকলে পরিষ্কার বার্তা (আসল নেটওয়ার্ক-ত্রুটি নয়) ----
+(async () => {
+  const { askAI } = await import("../src/lib/aiClient");
+  const ok = async () => ({ ok: true, status: 200, text: async () => '{"reply":"ঢাকা"}' });
+  const bad = await askAI({ url: "https://a.b/c", anon: "k", token: "বাংলা" }, [{ role: "user", content: "x" }], "bn", ok).catch((e: any) => e.message);
+  assert.ok(/APP_TOKEN/.test(String(bad)), "বাংলা টোকেনে স্পষ্ট বার্তা");
+  const sp = await askAI({ url: "https://a.b/c", anon: "k", token: "a b" }, [{ role: "user", content: "x" }], "bn", ok).catch((e: any) => e.message);
+  assert.ok(/APP_TOKEN/.test(String(sp)), "ফাঁকা থাকলে স্পষ্ট বার্তা");
+  const good = await askAI({ url: "https://a.b/c", anon: "sb_k", token: "Abc-123_xyz" }, [{ role: "user", content: "x" }], "bn", ok);
+  assert.strictEqual(good, "ঢাকা");
+  const down = await askAI({ url: "https://a.b/c", anon: "k", token: "" }, [{ role: "user", content: "x" }], "bn", async () => { throw new Error("Network request failed"); }).catch((e: any) => e.message);
+  assert.ok(/Network request failed/.test(String(down)), "আসল কারণ বার্তায় থাকে");
+  console.log("✅ হেডার-যাচাই ও ত্রুটি-বার্তা পরীক্ষা পাস");
+})();
