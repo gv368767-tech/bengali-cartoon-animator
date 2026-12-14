@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { SR, STYLES, SongStyle, Voice, encodeWav, mtof, renderSong, syllabify } from "../src/song/engine";
+const LY = "আমার মনের একতারা বাজে\nপথ হারানো পাখি ঘরে ফিরবে কি\nনদীর ধারে বসে ভাবি সারাবেলা\nমাঝি ভাই নাও ভাসাও ভাটির টানে";
+(async () => {
+  // ১) সিলেবল
+  const cnt = (s: string) => syllabify(s).length;
+  assert.equal(cnt("আমার"), 2); assert.equal(cnt("সোনার"), 2); assert.equal(cnt("বাংলা"), 2); assert.equal(cnt("একতারা"), 4);
+  assert.deepEqual(syllabify("বা")[0], { on: ["b"], v: "a" }); assert.equal(syllabify("বাংলা")[0].coda, "N"); assert.equal(syllabify("মাঝি")[1].v, "i");
+  assert.ok(syllabify(LY).length >= 30, "৪ লাইনে অন্তত ৩০ সিলেবল");
+  console.log("✅ song: বাংলা → সিলেবল (" + syllabify(LY).length + "টি)");
+  // ২) কণ্ঠের পিচ সুরের সঙ্গে মেলে (শুধু কণ্ঠ রেন্ডার, মাঝের অংশে অটোকোরিলেশন)
+  for (const voice of ["male", "female"] as Voice[]) {
+    const o = renderSong({ lyrics: LY, style: "pop", voice, seconds: 10, music: false }); let ok = 0, tot = 0;
+    for (const nt of o.notes.filter((n) => n.dur > 0.3).slice(0, 12)) {
+      const f0 = mtof(nt.midi), s = Math.round((nt.t + nt.dur * 0.5) * SR), w = Math.round(0.04 * SR); let best = 0, bl = 0;
+      for (let lag = Math.round(SR / (f0 * 1.6)); lag <= Math.round(SR / (f0 * 0.6)); lag++) { let c = 0; for (let i = 0; i < w; i++) c += o.pcm[s + i] * o.pcm[s + i + lag]; if (c > best) { best = c; bl = lag; } }
+      tot++; if (bl && Math.abs(SR / bl / f0 - 1) < 0.06) ok++;
+    }
+    assert.ok(tot >= 5 && ok / tot >= 0.8, `${voice}: পিচ-মিল ${ok}/${tot}`); console.log(`✅ song: ${voice} কণ্ঠের পিচ সুরের সঙ্গে মেলে (${ok}/${tot})`);
+  }
+  const m = renderSong({ lyrics: LY, style: "pop", voice: "male", seconds: 10, music: false }), f = renderSong({ lyrics: LY, style: "pop", voice: "female", seconds: 10, music: false });
+  const avg = (a: { midi: number }[]) => a.reduce((s, x) => s + x.midi, 0) / a.length; assert.ok(avg(f.notes) > avg(m.notes) + 8, "মহিলা কণ্ঠ উঁচু সুরে");
+  // ৩) প্রতিটি স্টাইল × কণ্ঠ: ফাঁকা/NaN নয়, ক্লিপ নয়
+  for (const style of Object.keys(STYLES) as SongStyle[]) for (const voice of ["male", "female"] as Voice[]) {
+    const o = renderSong({ lyrics: LY, style, voice, seconds: 15 }); let rms = 0, pk = 0, bad = 0; for (const x of o.pcm) { if (!Number.isFinite(x)) bad++; rms += x * x; if (Math.abs(x) > pk) pk = Math.abs(x); }
+    rms = Math.sqrt(rms / o.pcm.length); assert.equal(bad, 0); assert.ok(rms > 0.03 && pk <= 0.9, `${style}/${voice} rms=${rms.toFixed(3)} peak=${pk.toFixed(2)}`);
+  }
+  console.log("✅ song: ৫ স্টাইল × ২ কণ্ঠ — শব্দ আছে, NaN/ক্লিপ নেই");
+  // ৪) ৩–৪ মিনিটের গান
+  for (const style of ["baul", "lofi"] as SongStyle[]) { const o = renderSong({ lyrics: LY + "\n\nআমি যে পথ চেয়ে থাকি\nতুমি আসবে ভেবে আজও জেগে থাকি", style, voice: "female", seconds: 200 }); assert.ok(o.seconds >= 170 && o.seconds <= 270, style + " দৈর্ঘ্য " + o.seconds.toFixed(0)); console.log(`✅ song: ${style} গান ${(o.seconds / 60).toFixed(1)} মিনিট, ${o.bars} বার`); }
+  // ৫) WAV
+  const w = encodeWav(new Float32Array(SR)), dv = new DataView(w.buffer); assert.equal(String.fromCharCode(...w.slice(0, 4)), "RIFF"); assert.equal(dv.getUint32(24, true), SR); assert.equal(w.length, 44 + SR * 2);
+  assert.throws(() => renderSong({ lyrics: "  ", style: "pop", voice: "male" }), /কথা/);
+  console.log("✅ song: WAV হেডার/দৈর্ঘ্য ঠিক");
+})();
