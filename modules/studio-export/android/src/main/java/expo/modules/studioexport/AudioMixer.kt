@@ -113,6 +113,30 @@ object AudioMixer {
 
   private fun readAny(path: String): Wav? = readWav(path) ?: decodeCodec(path)
 
+  /** যেকোনো অডিও (MP3/WAV/AAC/OGG) → মনো ১৬-বিট WAV; রিটার্ন: স্যাম্পল সংখ্যা, না পড়া গেলে -1 */
+  fun toWav(inPath: String, outPath: String, rate: Int): Int {
+    val w = readAny(inPath) ?: return -1
+    if (w.pcm.isEmpty()) return -1
+    val n = (w.pcm.size.toLong() * rate / w.rate).toInt().coerceAtLeast(1)
+    val bb = ByteBuffer.allocate(44 + n * 2).order(ByteOrder.LITTLE_ENDIAN)
+    bb.put("RIFF".toByteArray()); bb.putInt(36 + n * 2); bb.put("WAVE".toByteArray()); bb.put("fmt ".toByteArray())
+    bb.putInt(16); bb.putShort(1); bb.putShort(1); bb.putInt(rate); bb.putInt(rate * 2); bb.putShort(2); bb.putShort(16)
+    bb.put("data".toByteArray()); bb.putInt(n * 2)
+    val last = w.pcm.size - 1
+    for (i in 0 until n) {
+      val p = i.toDouble() * w.rate / rate
+      val j = p.toInt().coerceAtMost(last)
+      val f = (p - j).toFloat()
+      val x = w.pcm[j]
+      val y = w.pcm[minOf(j + 1, last)]
+      bb.putShort(((x + (y - x) * f).coerceIn(-1f, 1f) * 32767f).toInt().toShort())
+    }
+    val f = File(outPath.removePrefix("file://"))
+    f.parentFile?.mkdirs()
+    f.writeBytes(bb.array())
+    return n
+  }
+
   /** ফাইলের দৈর্ঘ্য (ms) ও আওয়াজের ওঠানামা (প্রতি সেকেন্ডে fps টি মান, ০..১) */
   fun analyze(path: String, fps: Int): Pair<Long, FloatArray>? {
     val w = readAny(path) ?: return null

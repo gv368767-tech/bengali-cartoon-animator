@@ -44,3 +44,15 @@ export function fitLine(speech: Float32Array, sr: number, slotSec: number): Floa
 export function mixLines(pcm: Float32Array, lines: { t: number; dur: number; text: string }[], voiceOf: (text: string) => { x: Float32Array; sr: number } | undefined, gain = 0.9): void {
   for (const l of lines) { const v = voiceOf(l.text); if (!v) continue; const y = fitLine(v.x, v.sr, l.dur), a = Math.round(l.t * SR); for (let i = 0; i < y.length && a + i < pcm.length; i++) pcm[a + i] += y[i] * gain; }
 }
+
+/** নিজের ভয়েস-ফাইলগুলো পরপর (০.৮ সেকেন্ড ফাঁকে) বাজনার ওপর বসায়; বাজনা একটু নামিয়ে। প্রয়োজনে ট্র্যাক বাড়ে। */
+export function mixVoiceFiles(music: Float32Array, voices: { x: Float32Array; sr: number }[], t0: number, musicGain = 0.55, voiceGain = 0.95): Float32Array {
+  const parts = voices.map((v) => { let y = resample(v.x, v.sr, SR), a = 0, b = y.length - 1; while (a < b && Math.abs(y[a]) < 0.01) a++; while (b > a && Math.abs(y[b]) < 0.01) b--; return y.subarray(Math.max(0, a - 300), Math.min(y.length, b + 300)); });
+  const gap = Math.round(0.8 * SR); let pos = Math.round(t0 * SR); const need = parts.reduce((s, p) => s + p.length + gap, pos) + SR * 2;
+  const out = new Float32Array(Math.max(music.length, need)); for (let i = 0; i < music.length; i++) out[i] = music[i] * musicGain;
+  let pk = 0; for (const p of parts) for (let i = 0; i < p.length; i++) pk = Math.max(pk, Math.abs(p[i])); const g = pk > 0 ? voiceGain / pk : 1;
+  for (const p of parts) { for (let i = 0; i < p.length; i++) out[pos + i] += p[i] * g * 0.9; pos += p.length + gap; }
+  let m = 0; for (let i = 0; i < out.length; i++) { out[i] = Math.tanh(out[i] * 1.1); m = Math.max(m, Math.abs(out[i])); }
+  const k = m > 0 ? 0.89 / m : 1; for (let i = 0; i < out.length; i++) out[i] *= k; return out;
+}
+export function voicesSeconds(voices: { x: Float32Array; sr: number }[]): number { return voices.reduce((s, v) => s + v.x.length / v.sr + 0.8, 0); }

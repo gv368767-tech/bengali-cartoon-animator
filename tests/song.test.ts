@@ -56,3 +56,13 @@ const LY = "আমার মনের একতারা বাজে\nপথ �
   const base = o.pcm.slice(); mixLines(o.pcm, o.lines, () => ({ x: tone, sr: 16000 })); let d = 0; for (let i = 0; i < base.length; i++) d += Math.abs(o.pcm[i] - base[i]); assert.ok(d > 50, "মেশানো হয়েছে");
   console.log("✅ song: ফোন-কণ্ঠ (WAV পার্স, টানা, ফিট, মেশানো)");
 })();
+
+// ---- নিজের ভয়েস-ফাইল মেশানো ----
+(async () => {
+  const { mixVoiceFiles, voicesSeconds } = await import("../src/song/speech");
+  const v1 = { x: new Float32Array(16000 * 3).map((_, i) => 0.4 * Math.sin(i / 5)), sr: 16000 }, v2 = { x: new Float32Array(16000 * 2).map((_, i) => 0.3 * Math.sin(i / 3)), sr: 16000 };
+  const m = new Float32Array(22050 * 4).fill(0); const out = mixVoiceFiles(m, [v1, v2], 2);
+  assert.ok(out.length >= 22050 * (2 + 3 + 0.8 + 2 + 0.8), "ট্র্যাক বাড়ে"); assert.ok(Math.abs(voicesSeconds([v1, v2]) - 6.6) < 0.01);
+  let pre = 0, post = 0; for (let i = 0; i < 22050 * 1.5; i++) pre += Math.abs(out[i]); for (let i = 22050 * 3; i < 22050 * 4; i++) post += Math.abs(out[i]); assert.ok(pre < 1 && post > 500, "ভয়েস ঠিক সময়ে শুরু");
+  console.log("✅ song: নিজের ভয়েস-ফাইল মেশানো");
+})();

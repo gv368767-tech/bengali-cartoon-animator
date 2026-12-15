@@ -8,7 +8,10 @@ import * as Sharing from "expo-sharing";
 import { C } from "../lib/theme";
 import { SongStyle, Voice, encodeWav, renderSong } from "../song/engine";
 import { fromBase64, toBase64 } from "../song/b64";
-import { mixLines, parseWav } from "../song/speech";
+import { mixLines, mixVoiceFiles, parseWav, voicesSeconds } from "../song/speech";
+import * as DocumentPicker from "expo-document-picker";
+import { STYLES as STYLE_DEFS } from "../song/engine";
+import StudioExportMod from "../../modules/studio-export";
 import { makeVoice } from "../lib/audioFiles";
 
 const SAMPLE = "আমার মনের একতারা বাজে\nপথ হারানো পাখি ঘরে ফিরবে কি\nনদীর ধারে বসে ভাবি সারাবেলা\nমাঝি ভাই নাও ভাসাও ভাটির টানে\n\nআমি যে পথ চেয়ে থাকি\nতুমি আসবে ভেবে আজও জেগে থাকি";
@@ -18,7 +21,7 @@ const Chip = ({ on, label, onPress }: { on: boolean; label: string; onPress: () 
   <TouchableOpacity onPress={onPress} style={[s.chip, on && s.chipOn]}><Text style={{ color: on ? "#111" : C.text, fontWeight: on ? "800" : "500" }}>{label}</Text></TouchableOpacity>);
 
 export default function SongScreen({ onBack }: { onBack: () => void }) {
-  const [lyrics, setLyrics] = useState(SAMPLE), [style, setStyle] = useState<SongStyle>("baul"), [voice, setVoice] = useState<Voice>("male"), [len, setLen] = useState(180), [variant, setVariant] = useState(0), [src, setSrc] = useState<"phone" | "synth">("phone"), [prog, setProg] = useState(""), [note, setNote] = useState("");
+  const [lyrics, setLyrics] = useState(SAMPLE), [style, setStyle] = useState<SongStyle>("baul"), [voice, setVoice] = useState<Voice>("male"), [len, setLen] = useState(180), [variant, setVariant] = useState(0), [src, setSrc] = useState<"phone" | "synth" | "file">("phone"), [files, setFiles] = useState<{ name: string; uri: string }[]>([]), [prog, setProg] = useState(""), [note, setNote] = useState("");
   const [busy, setBusy] = useState(false), [uri, setUri] = useState<string | null>(null), [secs, setSecs] = useState(0), [playing, setPlaying] = useState(false), [err, setErr] = useState("");
   const snd = useRef<Audio.Sound | null>(null);
   const stop = async () => { try { await snd.current?.unloadAsync(); } catch { /* */ } snd.current = null; setPlaying(false); };
@@ -29,7 +32,23 @@ export default function SongScreen({ onBack }: { onBack: () => void }) {
     setErr(""); setBusy(true); stop();
     setTimeout(async () => {   // আগে "তৈরি হচ্ছে" দেখাতে দিই (রেন্ডার চলার সময় পর্দা কিছুক্ষণ থেমে থাকতে পারে)
       try {
-        let o = renderSong({ lyrics, style, voice, seconds: len, variant: v, vocal: src === "synth" }); setNote("");
+        let o;
+        if (src === "file") {   // নিজের ভয়েস-ফাইল (যেমন ElevenLabs থেকে নামানো) বাজনার ওপর বসাই
+          if (!files.length) throw new Error("আগে ভয়েস-ফাইল বাছুন।");
+          if (!(StudioExportMod as any)?.decodeToWav) throw new Error("ফাইল মেশানো শুধু ইনস্টল করা APK-তে কাজ করে।");
+          const dir0 = (FileSystem.documentDirectory ?? "") + "songs/"; await FileSystem.makeDirectoryAsync(dir0, { intermediates: true }).catch(() => {});
+          const vs: { x: Float32Array; sr: number }[] = [], tmp: string[] = [];
+          try {
+            for (let i = 0; i < files.length; i++) {
+              setProg("ফাইল পড়া " + (i + 1) + "/" + files.length); const w = dir0 + "dec_" + i + "_" + Date.now().toString(36) + ".wav"; tmp.push(w);
+              await (StudioExportMod as any).decodeToWav(files[i].uri, w.replace("file://", ""), 22050);
+              const p = parseWav(fromBase64(await FileSystem.readAsStringAsync(w, { encoding: FileSystem.EncodingType.Base64 }))); vs.push({ x: p.pcm, sr: p.sr });
+            }
+          } finally { for (const t of tmp) await FileSystem.deleteAsync(t, { idempotent: true }).catch(() => {}); setProg(""); }
+          const intro = (8 * 60) / STYLE_DEFS[style].bpm, base = renderSong({ lyrics, style, voice, seconds: voicesSeconds(vs) + intro * 2 + 4, variant: v, vocal: false });
+          o = { ...base, pcm: mixVoiceFiles(base.pcm, vs, intro) }; o.seconds = o.pcm.length / 22050; setNote("");
+        } else {
+        o = renderSong({ lyrics, style, voice, seconds: len, variant: v, vocal: src === "synth" }); setNote("");
         if (src === "phone") {   // ফোনের নিজের বাংলা ভয়েসে প্রতিটি লাইন বলিয়ে গানের তালে বসাই
           const cache = new Map<string, { x: Float32Array; sr: number }>(), tmp: string[] = [], texts = Array.from(new Set(o.lines.map((l) => l.text)));
           try {
@@ -45,6 +64,7 @@ export default function SongScreen({ onBack }: { onBack: () => void }) {
             setNote("ফোনের বাংলা কণ্ঠ পাওয়া যায়নি (" + String(e?.message ?? e).slice(0, 120) + ") — তাই নিজস্ব সুরেলা কণ্ঠে বানানো হলো।");
             o = renderSong({ lyrics, style, voice, seconds: len, variant: v });
           } finally { for (const t of tmp) await FileSystem.deleteAsync(t, { idempotent: true }).catch(() => {}); setProg(""); }
+        }
         }
         const dir = (FileSystem.documentDirectory ?? "") + "songs/"; await FileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
         if (uri) await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});   // আগের কাজ-চলা ফাইল (আমার তৈরি) মুছে জায়গা বাঁচাই
@@ -73,7 +93,11 @@ export default function SongScreen({ onBack }: { onBack: () => void }) {
         <TextInput value={lyrics} onChangeText={setLyrics} multiline placeholder="গানের কথা…" placeholderTextColor={C.dim} style={s.input} />
         <Text style={s.h}>স্টাইল</Text><View style={s.row}>{STYLES.map(([k, l]) => <Chip key={k} on={style === k} label={l} onPress={() => setStyle(k)} />)}</View>
         <Text style={s.h}>কণ্ঠ</Text><View style={s.row}><Chip on={voice === "male"} label="👨 পুরুষ" onPress={() => setVoice("male")} /><Chip on={voice === "female"} label="👩 মহিলা" onPress={() => setVoice("female")} /></View>
-        <Text style={s.h}>কণ্ঠের ধরন</Text><View style={s.row}><Chip on={src === "phone"} label="🗣 ফোনের বাংলা কণ্ঠ (স্পষ্ট কথা)" onPress={() => setSrc("phone")} /><Chip on={src === "synth"} label="🤖 নিজস্ব সুরেলা কণ্ঠ" onPress={() => setSrc("synth")} /></View>
+        <Text style={s.h}>কণ্ঠের ধরন</Text><View style={s.row}><Chip on={src === "phone"} label="🗣 ফোনের বাংলা কণ্ঠ (স্পষ্ট কথা)" onPress={() => setSrc("phone")} /><Chip on={src === "synth"} label="🤖 নিজস্ব সুরেলা কণ্ঠ" onPress={() => setSrc("synth")} /><Chip on={src === "file"} label="🎤 আমার ভয়েস-ফাইল" onPress={() => setSrc("file")} /></View>
+        {src === "file" ? <View style={{ marginTop: 6 }}>
+          <TouchableOpacity onPress={async () => { try { const r = await DocumentPicker.getDocumentAsync({ type: ["audio/*"], copyToCacheDirectory: true, multiple: true }); if (!r.canceled && r.assets?.length) setFiles((f) => [...f, ...r.assets.map((a) => ({ name: a.name, uri: a.uri }))]); } catch (e: any) { setErr(String(e?.message ?? e)); } }} style={[s.btn, { alignSelf: "flex-start" }]}><Text style={s.btnT}>➕ ভয়েস-ফাইল বাছুন (MP3/WAV)</Text></TouchableOpacity>
+          {files.map((f, i) => <View key={f.uri + i} style={{ flexDirection: "row", alignItems: "center", marginTop: 4 }}><Text style={{ color: C.text, flex: 1 }} numberOfLines={1}>{i + 1}. {f.name}</Text><TouchableOpacity onPress={() => setFiles((a) => a.filter((_, k) => k !== i))}><Text style={{ color: C.danger, paddingHorizontal: 10 }}>✕</Text></TouchableOpacity></View>)}
+          <Text style={{ color: C.dim, fontSize: 12, marginTop: 4 }}>ফাইলগুলো ওপর থেকে নিচে পরপর বসবে, বাজনা ফাইলের দৈর্ঘ্য অনুযায়ী বানানো হবে (দৈর্ঘ্যের বাছাই এখানে কাজ করে না)।</Text></View> : null}
         <Text style={{ color: C.dim, fontSize: 12 }}>ফোনের কণ্ঠে কথা স্পষ্ট শোনায়, তবে এটা গানের তালে বসানো আবৃত্তি; সুরে পিচ ওঠানামা করে না। নিজস্ব কণ্ঠ সুরে গায় কিন্তু কথা অস্পষ্ট ও সিন্থের মতো। ফোনে বাংলা টেক্সট-টু-স্পিচ লাগে।</Text>
         <Text style={s.h}>গানের দৈর্ঘ্য (আনুমানিক)</Text><View style={s.row}>{LENS.map(([v, l]) => <Chip key={v} on={len === v} label={l} onPress={() => setLen(v)} />)}</View>
         <TouchableOpacity onPress={() => make(variant)} disabled={busy} style={[s.big, busy && { opacity: 0.5 }]}><Text style={{ color: "#111", fontWeight: "800" }}>🎵 গান বানাও</Text></TouchableOpacity>

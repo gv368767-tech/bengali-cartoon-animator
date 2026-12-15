@@ -55,6 +55,13 @@ class StudioExportModule : Module() {
       mapOf("durationMs" to r.first.toInt(), "envelope" to r.second.map { (Math.round(it * 100f) / 100f).toDouble() })
     }
 
+    // যেকোনো অডিও ফাইল → WAV (গানে নিজের ভয়েস-ফাইল মেশানোর জন্য)
+    AsyncFunction("decodeToWav") { inPath: String, outPath: String, rate: Int ->
+      val n = AudioMixer.toWav(inPath, outPath, rate.coerceIn(8000, 48000))
+      if (n < 0) throw Exception("এই অডিও ফাইলটি পড়া যায়নি (MP3/WAV/AAC/OGG দিন)")
+      mapOf("path" to outPath, "samples" to n)
+    }
+
     // লেখা থেকে বাংলা ভয়েস ফাইল (ফোনের নিজস্ব অফলাইন ইঞ্জিনে)
     AsyncFunction("synthesizeVoice") { text: String, outPath: String, rate: Double, pitch: Double, variant: Int ->
       val f = File(outPath.removePrefix("file://"))
