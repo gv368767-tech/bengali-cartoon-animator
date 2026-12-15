@@ -1,0 +1,38 @@
+name: Voice lab (offline Bengali voice feasibility)
+on:
+  workflow_dispatch:
+    inputs:
+      ref_urls:
+        description: "রেফারেন্স কণ্ঠের অডিও লিংক (ফাঁকা দিয়ে আলাদা)"
+        required: true
+      text:
+        description: "বাংলা লেখা"
+        required: false
+permissions:
+  contents: write
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.10" }
+      - name: Install
+        run: |
+          pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install transformers scipy numpy soundfile
+      - name: Run lab
+        env:
+          REF_URLS: ${{ github.event.inputs.ref_urls }}
+          TEXT: ${{ github.event.inputs.text }}
+        run: |
+          [ -z "$TEXT" ] && unset TEXT
+          python voice-lab/lab.py 2>&1 | tail -60
+      - name: Publish samples
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la out || true
+          gh release create "voice-lab-${{ github.run_number }}" out/* --prerelease --title "Voice lab #${{ github.run_number }}" --notes "$(cat out/report.txt 2>/dev/null | head -40)" || true
