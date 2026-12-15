@@ -66,3 +66,13 @@ const LY = "আমার মনের একতারা বাজে\nপথ �
   let pre = 0, post = 0; for (let i = 0; i < 22050 * 1.5; i++) pre += Math.abs(out[i]); for (let i = 22050 * 3; i < 22050 * 4; i++) post += Math.abs(out[i]); assert.ok(pre < 1 && post > 500, "ভয়েস ঠিক সময়ে শুরু");
   console.log("✅ song: নিজের ভয়েস-ফাইল মেশানো");
 })();
+
+// ---- ElevenLabs PCM ও ত্রুটি-বার্তা ----
+(async () => {
+  const { pcm16ToFloat, elevenError, ELEVEN_VOICES } = await import("../src/song/eleven");
+  const b = new ArrayBuffer(6), dv = new DataView(b); dv.setInt16(0, 16384, true); dv.setInt16(2, -32768, true); dv.setInt16(4, 0, true);
+  const f = pcm16ToFloat(b); assert.equal(f.length, 3); assert.ok(Math.abs(f[0] - 0.5) < 1e-6 && f[1] === -1 && f[2] === 0);
+  assert.ok(elevenError(401, "").includes("চাবি") && elevenError(402, "x").includes("ক্রেডিট") && elevenError(500, "boom").includes("500"));
+  assert.ok(ELEVEN_VOICES.female.id.length > 10 && ELEVEN_VOICES.male.id.length > 10);
+  console.log("✅ song: ElevenLabs PCM রূপান্তর ও ত্রুটি-বার্তা");
+})();

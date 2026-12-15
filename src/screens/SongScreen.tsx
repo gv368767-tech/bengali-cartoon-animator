@@ -12,6 +12,9 @@ import { mixLines, mixVoiceFiles, parseWav, voicesSeconds } from "../song/speech
 import * as DocumentPicker from "expo-document-picker";
 import { STYLES as STYLE_DEFS } from "../song/engine";
 import StudioExportMod from "../../modules/studio-export";
+import { ELEVEN_VOICES, elevenLinePcm } from "../song/eleven";
+const KEYFILE = (FileSystem.documentDirectory ?? "") + "eleven_cfg.json";
+const ask = (msg: string) => new Promise<boolean>((res) => Alert.alert("খরচের অনুমতি", msg, [{ text: "না", style: "cancel", onPress: () => res(false) }, { text: "হ্যাঁ, চালাও", onPress: () => res(true) }]));
 import { makeVoice } from "../lib/audioFiles";
 
 const SAMPLE = "আমার মনের একতারা বাজে\nপথ হারানো পাখি ঘরে ফিরবে কি\nনদীর ধারে বসে ভাবি সারাবেলা\nমাঝি ভাই নাও ভাসাও ভাটির টানে\n\nআমি যে পথ চেয়ে থাকি\nতুমি আসবে ভেবে আজও জেগে থাকি";
@@ -21,10 +24,13 @@ const Chip = ({ on, label, onPress }: { on: boolean; label: string; onPress: () 
   <TouchableOpacity onPress={onPress} style={[s.chip, on && s.chipOn]}><Text style={{ color: on ? "#111" : C.text, fontWeight: on ? "800" : "500" }}>{label}</Text></TouchableOpacity>);
 
 export default function SongScreen({ onBack }: { onBack: () => void }) {
-  const [lyrics, setLyrics] = useState(SAMPLE), [style, setStyle] = useState<SongStyle>("baul"), [voice, setVoice] = useState<Voice>("male"), [len, setLen] = useState(180), [variant, setVariant] = useState(0), [src, setSrc] = useState<"phone" | "synth" | "file">("phone"), [files, setFiles] = useState<{ name: string; uri: string }[]>([]), [prog, setProg] = useState(""), [note, setNote] = useState("");
+  const [lyrics, setLyrics] = useState(SAMPLE), [style, setStyle] = useState<SongStyle>("baul"), [voice, setVoice] = useState<Voice>("male"), [len, setLen] = useState(180), [variant, setVariant] = useState(0), [src, setSrc] = useState<"phone" | "synth" | "file" | "eleven">("phone"), [ekey, setEkey] = useState(""), [evoice, setEvoice] = useState(""), [files, setFiles] = useState<{ name: string; uri: string }[]>([]), [prog, setProg] = useState(""), [note, setNote] = useState("");
   const [busy, setBusy] = useState(false), [uri, setUri] = useState<string | null>(null), [secs, setSecs] = useState(0), [playing, setPlaying] = useState(false), [err, setErr] = useState("");
   const snd = useRef<Audio.Sound | null>(null);
   const stop = async () => { try { await snd.current?.unloadAsync(); } catch { /* */ } snd.current = null; setPlaying(false); };
+  const ecache = useRef(new Map<string, Float32Array>());
+  useEffect(() => { FileSystem.readAsStringAsync(KEYFILE).then((t) => { try { const j = JSON.parse(t); setEkey(j.key ?? ""); setEvoice(j.voice ?? ""); } catch { /* */ } }).catch(() => {}); }, []);
+  const saveCfg = (k: string, v: string) => FileSystem.writeAsStringAsync(KEYFILE, JSON.stringify({ key: k.trim(), voice: v.trim() })).catch(() => {});
   useEffect(() => () => { snd.current?.unloadAsync().catch(() => {}); }, []);
 
   const make = (v: number) => {
@@ -33,7 +39,16 @@ export default function SongScreen({ onBack }: { onBack: () => void }) {
     setTimeout(async () => {   // আগে "তৈরি হচ্ছে" দেখাতে দিই (রেন্ডার চলার সময় পর্দা কিছুক্ষণ থেমে থাকতে পারে)
       try {
         let o;
-        if (src === "file") {   // নিজের ভয়েস-ফাইল (যেমন ElevenLabs থেকে নামানো) বাজনার ওপর বসাই
+        if (src === "eleven") {   // ElevenLabs কণ্ঠ: প্রতিটি লাইন অনলাইনে বানিয়ে গানের তালে বসাই (খরচের অনুমতি নিয়ে)
+          const key = ekey.trim(); if (!key) throw new Error("আগে ElevenLabs API চাবি বসিয়ে সংরক্ষণ করুন।");
+          const vid = evoice.trim() || ELEVEN_VOICES[voice === "male" ? "male" : "female"].id, base = renderSong({ lyrics, style, voice, seconds: len, variant: v, vocal: false });
+          const texts = Array.from(new Set(base.lines.map((l) => l.text))), todo = texts.filter((t) => !ecache.current.has(vid + "|" + t)), chars = todo.reduce((n, t) => n + t.length, 0);
+          if (chars > 0 && !(await ask("এই গানের জন্য ElevenLabs-এ " + todo.length + "টি লাইন (" + chars + " অক্ষর) পাঠানো হবে। আপনার অ্যাকাউন্ট থেকে প্রায় " + chars + " ক্রেডিট খরচ হবে। চালাব?"))) return;
+          try { for (let i = 0; i < todo.length; i++) { setProg("ElevenLabs কণ্ঠ " + (i + 1) + "/" + todo.length); ecache.current.set(vid + "|" + todo[i], await elevenLinePcm(key, vid, todo[i])); } } finally { setProg(""); }
+          mixLines(base.pcm, base.lines, (t) => { const x = ecache.current.get(vid + "|" + t); return x ? { x, sr: 22050 } : undefined; });
+          let pk = 0; for (let i = 0; i < base.pcm.length; i++) { base.pcm[i] = Math.tanh(base.pcm[i] * 1.1); pk = Math.max(pk, Math.abs(base.pcm[i])); } const g = pk > 0 ? 0.89 / pk : 1; for (let i = 0; i < base.pcm.length; i++) base.pcm[i] *= g;
+          o = base; setNote("");
+        } else if (src === "file") {   // নিজের ভয়েস-ফাইল (যেমন ElevenLabs থেকে নামানো) বাজনার ওপর বসাই
           if (!files.length) throw new Error("আগে ভয়েস-ফাইল বাছুন।");
           if (!(StudioExportMod as any)?.decodeToWav) throw new Error("ফাইল মেশানো শুধু ইনস্টল করা APK-তে কাজ করে।");
           const dir0 = (FileSystem.documentDirectory ?? "") + "songs/"; await FileSystem.makeDirectoryAsync(dir0, { intermediates: true }).catch(() => {});
@@ -93,7 +108,12 @@ export default function SongScreen({ onBack }: { onBack: () => void }) {
         <TextInput value={lyrics} onChangeText={setLyrics} multiline placeholder="গানের কথা…" placeholderTextColor={C.dim} style={s.input} />
         <Text style={s.h}>স্টাইল</Text><View style={s.row}>{STYLES.map(([k, l]) => <Chip key={k} on={style === k} label={l} onPress={() => setStyle(k)} />)}</View>
         <Text style={s.h}>কণ্ঠ</Text><View style={s.row}><Chip on={voice === "male"} label="👨 পুরুষ" onPress={() => setVoice("male")} /><Chip on={voice === "female"} label="👩 মহিলা" onPress={() => setVoice("female")} /></View>
-        <Text style={s.h}>কণ্ঠের ধরন</Text><View style={s.row}><Chip on={src === "phone"} label="🗣 ফোনের বাংলা কণ্ঠ (স্পষ্ট কথা)" onPress={() => setSrc("phone")} /><Chip on={src === "synth"} label="🤖 নিজস্ব সুরেলা কণ্ঠ" onPress={() => setSrc("synth")} /><Chip on={src === "file"} label="🎤 আমার ভয়েস-ফাইল" onPress={() => setSrc("file")} /></View>
+        <Text style={s.h}>কণ্ঠের ধরন</Text><View style={s.row}><Chip on={src === "phone"} label="🗣 ফোনের বাংলা কণ্ঠ (স্পষ্ট কথা)" onPress={() => setSrc("phone")} /><Chip on={src === "synth"} label="🤖 নিজস্ব সুরেলা কণ্ঠ" onPress={() => setSrc("synth")} /><Chip on={src === "file"} label="🎤 আমার ভয়েস-ফাইল" onPress={() => setSrc("file")} /><Chip on={src === "eleven"} label="🌟 ElevenLabs কণ্ঠ (ইন্টারনেট, ক্রেডিট)" onPress={() => setSrc("eleven")} /></View>
+        {src === "eleven" ? <View style={{ marginTop: 6 }}>
+          <Text style={{ color: C.dim, fontSize: 12 }}>মহিলা: Antorjoyi, পুরুষ: Rakin (ElevenLabs লাইব্রেরির বাংলা কণ্ঠ)। চাবি শুধু এই ফোনে সংরক্ষিত হয়, গিটহাব বা APK-তে নয়। প্রতিটি লাইনে ক্রেডিট খরচ হয়; পাঠানোর আগে অনুমতি চাইবে। এই কণ্ঠ API-তে চলতে পেইড প্ল্যান লাগতে পারে।</Text>
+          <TextInput value={ekey} onChangeText={setEkey} onBlur={() => saveCfg(ekey, evoice)} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="ElevenLabs API চাবি" placeholderTextColor={C.dim} style={[s.input, { minHeight: 44, marginTop: 6 }]} />
+          <TextInput value={evoice} onChangeText={setEvoice} onBlur={() => saveCfg(ekey, evoice)} autoCapitalize="none" autoCorrect={false} placeholder="নিজের ক্লোন কণ্ঠের নম্বর (ফাঁকা রাখলে Antorjoyi/Rakin)" placeholderTextColor={C.dim} style={[s.input, { minHeight: 44, marginTop: 6 }]} />
+          <TouchableOpacity onPress={() => { saveCfg(ekey, evoice); Alert.alert("সংরক্ষিত", "চাবি এই ফোনে রাখা হলো।"); }} style={[s.btn, { alignSelf: "flex-start", marginTop: 6 }]}><Text style={s.btnT}>💾 চাবি সংরক্ষণ</Text></TouchableOpacity></View> : null}
         {src === "file" ? <View style={{ marginTop: 6 }}>
           <TouchableOpacity onPress={async () => { try { const r = await DocumentPicker.getDocumentAsync({ type: ["audio/*"], copyToCacheDirectory: true, multiple: true }); if (!r.canceled && r.assets?.length) setFiles((f) => [...f, ...r.assets.map((a) => ({ name: a.name, uri: a.uri }))]); } catch (e: any) { setErr(String(e?.message ?? e)); } }} style={[s.btn, { alignSelf: "flex-start" }]}><Text style={s.btnT}>➕ ভয়েস-ফাইল বাছুন (MP3/WAV)</Text></TouchableOpacity>
           {files.map((f, i) => <View key={f.uri + i} style={{ flexDirection: "row", alignItems: "center", marginTop: 4 }}><Text style={{ color: C.text, flex: 1 }} numberOfLines={1}>{i + 1}. {f.name}</Text><TouchableOpacity onPress={() => setFiles((a) => a.filter((_, k) => k !== i))}><Text style={{ color: C.danger, paddingHorizontal: 10 }}>✕</Text></TouchableOpacity></View>)}
