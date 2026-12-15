@@ -7,7 +7,9 @@ import * as FileSystem from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { C } from "../lib/theme";
 import { SongStyle, Voice, encodeWav, renderSong } from "../song/engine";
-import { toBase64 } from "../song/b64";
+import { fromBase64, toBase64 } from "../song/b64";
+import { mixLines, parseWav } from "../song/speech";
+import { makeVoice } from "../lib/audioFiles";
 
 const SAMPLE = "আমার মনের একতারা বাজে\nপথ হারানো পাখি ঘরে ফিরবে কি\nনদীর ধারে বসে ভাবি সারাবেলা\nমাঝি ভাই নাও ভাসাও ভাটির টানে\n\nআমি যে পথ চেয়ে থাকি\nতুমি আসবে ভেবে আজও জেগে থাকি";
 const STYLES: [SongStyle, string][] = [["baul", "🪕 বাউল"], ["folk", "🌾 লোকগীতি"], ["lofi", "🌙 লোফাই"], ["pop", "🎤 পপ"], ["band", "🎸 ব্যান্ড"]];
@@ -16,7 +18,7 @@ const Chip = ({ on, label, onPress }: { on: boolean; label: string; onPress: () 
   <TouchableOpacity onPress={onPress} style={[s.chip, on && s.chipOn]}><Text style={{ color: on ? "#111" : C.text, fontWeight: on ? "800" : "500" }}>{label}</Text></TouchableOpacity>);
 
 export default function SongScreen({ onBack }: { onBack: () => void }) {
-  const [lyrics, setLyrics] = useState(SAMPLE), [style, setStyle] = useState<SongStyle>("baul"), [voice, setVoice] = useState<Voice>("male"), [len, setLen] = useState(180), [variant, setVariant] = useState(0);
+  const [lyrics, setLyrics] = useState(SAMPLE), [style, setStyle] = useState<SongStyle>("baul"), [voice, setVoice] = useState<Voice>("male"), [len, setLen] = useState(180), [variant, setVariant] = useState(0), [src, setSrc] = useState<"phone" | "synth">("phone"), [prog, setProg] = useState(""), [note, setNote] = useState("");
   const [busy, setBusy] = useState(false), [uri, setUri] = useState<string | null>(null), [secs, setSecs] = useState(0), [playing, setPlaying] = useState(false), [err, setErr] = useState("");
   const snd = useRef<Audio.Sound | null>(null);
   const stop = async () => { try { await snd.current?.unloadAsync(); } catch { /* */ } snd.current = null; setPlaying(false); };
@@ -27,7 +29,23 @@ export default function SongScreen({ onBack }: { onBack: () => void }) {
     setErr(""); setBusy(true); stop();
     setTimeout(async () => {   // আগে "তৈরি হচ্ছে" দেখাতে দিই (রেন্ডার চলার সময় পর্দা কিছুক্ষণ থেমে থাকতে পারে)
       try {
-        const o = renderSong({ lyrics, style, voice, seconds: len, variant: v });
+        let o = renderSong({ lyrics, style, voice, seconds: len, variant: v, vocal: src === "synth" }); setNote("");
+        if (src === "phone") {   // ফোনের নিজের বাংলা ভয়েসে প্রতিটি লাইন বলিয়ে গানের তালে বসাই
+          const cache = new Map<string, { x: Float32Array; sr: number }>(), tmp: string[] = [], texts = Array.from(new Set(o.lines.map((l) => l.text)));
+          try {
+            for (let i = 0; i < texts.length; i++) {
+              setProg("কণ্ঠ তৈরি " + (i + 1) + "/" + texts.length);
+              const r = await makeVoice(texts[i], 1, voice === "male" ? 0.8 : 1.15, voice === "male" ? 0 : 1); tmp.push(r.uri);
+              const w = parseWav(fromBase64(await FileSystem.readAsStringAsync(r.uri, { encoding: FileSystem.EncodingType.Base64 }))); cache.set(texts[i], { x: w.pcm, sr: w.sr });
+            }
+            mixLines(o.pcm, o.lines, (t) => cache.get(t));
+            let pk = 0; for (let i = 0; i < o.pcm.length; i++) { o.pcm[i] = Math.tanh(o.pcm[i] * 1.1); pk = Math.max(pk, Math.abs(o.pcm[i])); }
+            const g = pk > 0 ? 0.89 / pk : 1; for (let i = 0; i < o.pcm.length; i++) o.pcm[i] *= g;
+          } catch (e: any) {
+            setNote("ফোনের বাংলা কণ্ঠ পাওয়া যায়নি (" + String(e?.message ?? e).slice(0, 120) + ") — তাই নিজস্ব সুরেলা কণ্ঠে বানানো হলো।");
+            o = renderSong({ lyrics, style, voice, seconds: len, variant: v });
+          } finally { for (const t of tmp) await FileSystem.deleteAsync(t, { idempotent: true }).catch(() => {}); setProg(""); }
+        }
         const dir = (FileSystem.documentDirectory ?? "") + "songs/"; await FileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
         if (uri) await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});   // আগের কাজ-চলা ফাইল (আমার তৈরি) মুছে জায়গা বাঁচাই
         const path = dir + "song_" + Date.now().toString(36) + ".wav";
@@ -55,9 +73,12 @@ export default function SongScreen({ onBack }: { onBack: () => void }) {
         <TextInput value={lyrics} onChangeText={setLyrics} multiline placeholder="গানের কথা…" placeholderTextColor={C.dim} style={s.input} />
         <Text style={s.h}>স্টাইল</Text><View style={s.row}>{STYLES.map(([k, l]) => <Chip key={k} on={style === k} label={l} onPress={() => setStyle(k)} />)}</View>
         <Text style={s.h}>কণ্ঠ</Text><View style={s.row}><Chip on={voice === "male"} label="👨 পুরুষ" onPress={() => setVoice("male")} /><Chip on={voice === "female"} label="👩 মহিলা" onPress={() => setVoice("female")} /></View>
+        <Text style={s.h}>কণ্ঠের ধরন</Text><View style={s.row}><Chip on={src === "phone"} label="🗣 ফোনের বাংলা কণ্ঠ (স্পষ্ট কথা)" onPress={() => setSrc("phone")} /><Chip on={src === "synth"} label="🤖 নিজস্ব সুরেলা কণ্ঠ" onPress={() => setSrc("synth")} /></View>
+        <Text style={{ color: C.dim, fontSize: 12 }}>ফোনের কণ্ঠে কথা স্পষ্ট শোনায়, তবে এটা গানের তালে বসানো আবৃত্তি; সুরে পিচ ওঠানামা করে না। নিজস্ব কণ্ঠ সুরে গায় কিন্তু কথা অস্পষ্ট ও সিন্থের মতো। ফোনে বাংলা টেক্সট-টু-স্পিচ লাগে।</Text>
         <Text style={s.h}>গানের দৈর্ঘ্য (আনুমানিক)</Text><View style={s.row}>{LENS.map(([v, l]) => <Chip key={v} on={len === v} label={l} onPress={() => setLen(v)} />)}</View>
         <TouchableOpacity onPress={() => make(variant)} disabled={busy} style={[s.big, busy && { opacity: 0.5 }]}><Text style={{ color: "#111", fontWeight: "800" }}>🎵 গান বানাও</Text></TouchableOpacity>
-        {busy ? <View style={{ flexDirection: "row", alignItems: "center", marginTop: 12 }}><ActivityIndicator color={C.accent} /><Text style={{ color: C.dim, marginLeft: 8, flex: 1 }}>গান তৈরি হচ্ছে… ৩–৪ মিনিটের গানে কয়েক সেকেন্ড থেকে আধ মিনিট লাগতে পারে; পর্দা একটু থেমে থাকতে পারে।</Text></View> : null}
+        {busy ? <View style={{ flexDirection: "row", alignItems: "center", marginTop: 12 }}><ActivityIndicator color={C.accent} /><Text style={{ color: C.dim, marginLeft: 8, flex: 1 }}>{prog ? prog + " · " : ""}গান তৈরি হচ্ছে… ৩–৪ মিনিটের গানে কয়েক সেকেন্ড থেকে আধ মিনিট লাগতে পারে; পর্দা একটু থেমে থাকতে পারে।</Text></View> : null}
+        {note ? <Text style={{ color: "#ffb74d", marginTop: 10 }}>{note}</Text> : null}
         {err ? <Text style={{ color: C.danger, marginTop: 10 }}>{err}</Text> : null}
         {uri && !busy ? <View style={{ marginTop: 14 }}>
           <Text style={{ color: C.text, fontWeight: "700" }}>তৈরি: {Math.floor(secs / 60)} মিনিট {Math.round(secs % 60)} সেকেন্ড</Text>

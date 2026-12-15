@@ -139,7 +139,7 @@ export function composeLine(syls: Syl[], st: StyleDef, voice: Voice, seed: numbe
 
 // ---------- ৪+৫) গান রেন্ডার ----------
 export type SongOpts = { lyrics: string; style: SongStyle; voice: Voice; seconds?: number; music?: boolean; vocal?: boolean; variant?: number };
-export type SongOut = { pcm: Float32Array; seconds: number; notes: { t: number; dur: number; midi: number }[]; bars: number };
+export type SongOut = { pcm: Float32Array; seconds: number; notes: { t: number; dur: number; midi: number }[]; bars: number; lines: { t: number; dur: number; text: string }[] };
 export function renderSong(o: SongOpts): SongOut {
   const st = STYLES[o.style], spb = 60 / st.bpm, bar = 4, target = Math.max(8, o.seconds ?? 200), withMusic = o.music !== false, withVocal = o.vocal !== false;
   const stanzas = o.lyrics.split(/\n\s*\n/).map((b) => b.split("\n").map((l) => l.trim()).filter(Boolean)).filter((b) => b.length);
@@ -147,12 +147,12 @@ export function renderSong(o: SongOpts): SongOut {
   type Seg = { kind: "intro" | "sing" | "break" | "outro"; beat: number; bars: number; notes?: Note[] };
   const segs: Seg[] = []; let beat = 0; const secOf = (b: number) => b * spb;
   segs.push({ kind: "intro", beat, bars: 2 }); beat += 2 * bar;
-  let si = 0, sung = 0;
+  let si = 0, sung = 0; const lineBeats: { beat: number; beats: number; text: string }[] = [];
   while (secOf(beat) < target - 8 * bar * spb || sung === 0) {
     const stanza = stanzas[si % stanzas.length], seedBase = hash(stanza.join("|") + o.style + o.voice) + (o.variant ?? 0) * 7919, notes: Note[] = [];
     stanza.forEach((line, li) => {
       const syls = syllabify(line); if (!syls.length) return;
-      const c = composeLine(syls, st, o.voice, seedBase + li * 977, li === stanza.length - 1, beat); notes.push(...c.notes);
+      const c = composeLine(syls, st, o.voice, seedBase + li * 977, li === stanza.length - 1, beat); notes.push(...c.notes); lineBeats.push({ beat, beats: c.beats, text: line });
       beat += Math.ceil((c.beats + 1) / bar) * bar;
     });
     segs.push({ kind: "sing", beat: beat, bars: 0, notes }); si++; sung++;
@@ -200,7 +200,7 @@ export function renderSong(o: SongOpts): SongOut {
   // সীমা: সফট-লিমিট + নর্মালাইজ
   let peak = 0; for (let i = 0; i < pcm.length; i++) { pcm[i] = Math.tanh(pcm[i] * 1.1); if (Math.abs(pcm[i]) > peak) peak = Math.abs(pcm[i]); }
   const k = peak > 0 ? 0.89 / peak : 1; for (let i = 0; i < pcm.length; i++) pcm[i] *= k;
-  return { pcm, seconds: pcm.length / SR, notes: noteOut, bars: totalBars };
+  return { pcm, seconds: pcm.length / SR, notes: noteOut, bars: totalBars, lines: lineBeats.map((l) => ({ t: l.beat * spb, dur: l.beats * spb, text: l.text })) };
 }
 
 // ---------- WAV ----------

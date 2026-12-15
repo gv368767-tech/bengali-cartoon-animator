@@ -42,3 +42,17 @@ const LY = "আমার মনের একতারা বাজে\nপথ �
   assert.ok(a.notes.some((n, i) => n.midi !== b.notes[i]?.midi), "ভ্যারিয়েন্টে সুর বদলায়");
   console.log("✅ song: base64 ও 'নতুন সুর' ভ্যারিয়েন্ট");
 })();
+
+// ---- ফোনের কণ্ঠ মেশানো (speech.ts) ----
+(async () => {
+  const { fromBase64, toBase64 } = await import("../src/song/b64");
+  const { parseWav, stretch, fitLine, mixLines } = await import("../src/song/speech");
+  const u = new Uint8Array(1001).map((_, i) => (i * 53 + 7) & 255); assert.deepEqual(Array.from(fromBase64(toBase64(u))), Array.from(u), "b64 round-trip");
+  const tone = new Float32Array(16000 * 2).map((_, i) => 0.5 * Math.sin((2 * Math.PI * 200 * i) / 16000));
+  const w = parseWav(encodeWav(tone, 16000)); assert.equal(w.sr, 16000); assert.ok(Math.abs(w.pcm.length - tone.length) < 2 && Math.abs(w.pcm[40] - tone[40]) < 1e-3, "parseWav");
+  const st = stretch(new Float32Array(22050).map((_, i) => Math.sin(i / 7)), 1.5); assert.ok(Math.abs(st.length - 33075) < 5, "stretch দৈর্ঘ্য");
+  const fit = fitLine(tone, 16000, 1.2); assert.ok(Math.abs(fit.length / 22050 - 1.15) < 0.35, "fitLine ~স্লট"); let pk = 0; for (const x of fit) pk = Math.max(pk, Math.abs(x)); assert.ok(pk <= 0.9 && pk > 0.5);
+  const o = renderSong({ lyrics: LY, style: "baul", voice: "male", seconds: 30, vocal: false }); assert.ok(o.lines.length >= 4 && o.lines[0].text.length > 0 && o.lines[1].t > o.lines[0].t, "লাইনের সময়");
+  const base = o.pcm.slice(); mixLines(o.pcm, o.lines, () => ({ x: tone, sr: 16000 })); let d = 0; for (let i = 0; i < base.length; i++) d += Math.abs(o.pcm[i] - base[i]); assert.ok(d > 50, "মেশানো হয়েছে");
+  console.log("✅ song: ফোন-কণ্ঠ (WAV পার্স, টানা, ফিট, মেশানো)");
+})();
