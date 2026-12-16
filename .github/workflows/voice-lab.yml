@@ -20,6 +20,7 @@ jobs:
         with: { python-version: "3.10" }
       - name: Install
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
           pip install transformers scipy numpy soundfile
       - name: Run lab
@@ -27,8 +28,10 @@ jobs:
           REF_URLS: ${{ github.event.inputs.ref_urls }}
           TEXT: ${{ github.event.inputs.text }}
         run: |
+          set -o pipefail
+          mkdir -p out
           [ -z "$TEXT" ] && unset TEXT
-          python voice-lab/lab.py 2>&1 | tail -60
+          python voice-lab/lab.py 2>&1 | tee out/log.txt | tail -80
       - name: Publish samples
         if: always()
         env:
