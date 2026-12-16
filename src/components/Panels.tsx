@@ -56,8 +56,8 @@ export const LibraryPanel = React.memo(LibraryPanelImpl); // প্লে চল
 
 // ---------- সংলাপ (লেখা → ভয়েস ফাইল, সম্পাদনা, সময়) ----------
 export type VoiceOpt = { rate: number; pitch: number };
-export function DialogueSheet({ movie, scene, objId, t, busy, onAdd, onRemove, onUpdate, onVoice, onPlay, onClose }: {
-  movie: Movie; scene: Scene; objId: string; t: number; busy: string;
+export function DialogueSheet({ movie, scene, objId, voiceLabel, t, busy, onAdd, onRemove, onUpdate, onVoice, onPlay, onClose }: {
+  movie: Movie; scene: Scene; objId: string; voiceLabel?: string; t: number; busy: string;
   onAdd: (text: string, gen: boolean, v: VoiceOpt) => void; onRemove: (id: string) => void;
   onUpdate: (id: string, patch: Partial<import("../lib/scene").Dialogue>) => void; onVoice: (id: string, v: VoiceOpt) => void; onPlay: (id: string) => void; onClose: () => void;
 }) {
@@ -73,6 +73,7 @@ export function DialogueSheet({ movie, scene, objId, t, busy, onAdd, onRemove, o
     <Sheet title={`${nameOf(objId)} — কথা (${t.toFixed(1)}s থেকে)`} onClose={onClose}>
       <ScrollView keyboardShouldPersistTaps="handled">
         <TextInput value={text} onChangeText={setText} multiline placeholder="বাংলায় সংলাপ লিখুন…" placeholderTextColor={C.dim} style={s.input} />
+        {voiceLabel ? <Text style={[s.sub, { marginTop: 4 }]}>🎙 এই চরিত্রের কণ্ঠ: {voiceLabel}</Text> : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 6 }}>
           <Text style={s.sub}>গতি </Text>
           <Opt label="ধীর" on={rate < 0.9} f={() => setRate(0.75)} /><Opt label="স্বাভাবিক" on={rate >= 0.9 && rate <= 1} f={() => setRate(0.95)} /><Opt label="দ্রুত" on={rate > 1} f={() => setRate(1.25)} />

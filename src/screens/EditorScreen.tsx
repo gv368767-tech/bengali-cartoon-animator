@@ -13,6 +13,7 @@ import {
   activeDuration, addClip, moveScene, removeClip, setSceneFlags, updateClip, updateDialogue,
 } from "../lib/scene";
 import { saveMovie } from "../lib/storage";
+import { charVoice } from "../lib/charVoice";
 import { pauseMusic, playClip, playMusic, speak, stopClips, stopMusic, stopSpeech } from "../lib/audio";
 import { ensureEnvelopes, makeVoice, pickAudio } from "../lib/audioFiles";
 import { exportAvailable, exportMovie, Quality, saveToGallery } from "../lib/exporter";
@@ -69,7 +70,7 @@ export default function EditorScreen({ initial, onBack }: { initial: Movie; onBa
       const now = Date.now(), dt = (now - last) / 1000; last = now;
       const { scene: sc, si: idx, movie: mv } = R.current;
       const cur = tt; let nt = cur + dt;
-      for (const d of sc.dialogues) if (nt >= d.t && cur < d.t + 0.001 && !spoken.current.has(d.id)) { spoken.current.add(d.id); if (d.voiceUri) playClip(d.voiceUri, 1); else speak(d.text); }
+      for (const d of sc.dialogues) if (nt >= d.t && cur < d.t + 0.001 && !spoken.current.has(d.id)) { spoken.current.add(d.id); if (d.voiceUri) playClip(d.voiceUri, 1); else { const ob = sc.objects.find((x) => x.id === d.objId), cmm = ob?.castId ? R.current.movie.cast.find((c) => c.id === ob.castId) : null, cv = charVoice(ob?.assetId ?? "", cmm?.name ?? "", getAsset(ob?.assetId ?? "")?.name ?? ""); speak(d.text, cv.pitch); } }
       for (const c of sc.clips ?? []) if (nt >= c.t && cur < c.t + 0.001 && !spoken.current.has(c.id)) { spoken.current.add(c.id); playClip(c.uri, c.vol); }
       if (nt >= sc.duration) {
         if (idx < mv.scenes.length - 1) { setSi(idx + 1); nt = 0; tt = 0; spoken.current.clear(); setT(0); lastDraw = now; raf = requestAnimationFrame(tick); return; }
@@ -190,8 +191,10 @@ export default function EditorScreen({ initial, onBack }: { initial: Movie; onBa
     try { await fn(); } catch (e: any) { Alert.alert("ত্রুটি", String(e?.message ?? e)); } finally { setBusy(""); }
   };
   const objChoices = () => scene.objects.filter((o) => getAsset(o.assetId)?.talk).map((o) => { const cm = o.castId ? R.current.movie.cast.find((c) => c.id === o.castId) : null; return { id: o.id, name: cm?.name ?? getAsset(o.assetId)?.name ?? "" }; });
-  const genVoice = (sceneId: string, dId: string, text: string, v: VoiceOpt) => withBusy("ভয়েস বানানো হচ্ছে…", async () => {
-    const r = await makeVoice(text, v.rate, v.pitch);
+  const cvOf = (objId: string) => { const o = scene.objects.find((x) => x.id === objId), cm = o?.castId ? R.current.movie.cast.find((c) => c.id === o.castId) : null; return charVoice(o?.assetId ?? "", cm?.name ?? "", getAsset(o?.assetId ?? "")?.name ?? ""); };
+  const genVoice = (sceneId: string, dId: string, text: string, v: VoiceOpt, oid: string) => withBusy("ভয়েস বানানো হচ্ছে…", async () => {
+    const cv = cvOf(oid);   // চরিত্র অনুযায়ী কণ্ঠ; প্যানেলের "ভারী/সরু" তার ওপর গুণ হয়
+    const r = await makeVoice(text, v.rate, Math.min(2, Math.max(0.5, cv.pitch * v.pitch)), cv.variant);
     commit((m) => updateScene(m, sceneId, (sc) => updateDialogue(sc, dId, { voiceUri: r.uri, dur: r.dur })));
   });
   const addDlg = (text: string, gen: boolean, v: VoiceOpt) => {
@@ -199,7 +202,7 @@ export default function EditorScreen({ initial, onBack }: { initial: Movie; onBa
     const id = Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
     const sid = scene.id, oid = selObj.id, tt = t, tx = text.trim();
     commit((m) => updateScene(m, sid, (sc) => addDialogue(sc, oid, tt, tx, id)));
-    if (gen) genVoice(sid, id, tx, v); else speak(tx);
+    if (gen) genVoice(sid, id, tx, v, oid); else speak(tx, cvOf(oid).pitch);
   };
   const addAudioClip = (kind: "sfx" | "voice") => withBusy("অডিও ফাইল পড়া হচ্ছে…", async () => {
     const a = await pickAudio(); if (!a) return;
@@ -340,12 +343,12 @@ export default function EditorScreen({ initial, onBack }: { initial: Movie; onBa
         />
       )}
       {sheet === "dialogue" && selObj && (
-        <DialogueSheet movie={movie} scene={scene} objId={selObj.id} t={t} busy={busy} onClose={() => setSheet(null)}
+        <DialogueSheet movie={movie} scene={scene} objId={selObj.id} voiceLabel={cvOf(selObj.id).label} t={t} busy={busy} onClose={() => setSheet(null)}
           onAdd={addDlg}
           onRemove={(id) => commit((m) => updateScene(m, scene.id, (sc) => removeDialogue(sc, id)))}
           onUpdate={(id, patch) => commit((m) => updateScene(m, scene.id, (sc) => updateDialogue(sc, id, patch)))}
-          onVoice={(id, v) => { const d = scene.dialogues.find((x) => x.id === id); if (d) genVoice(scene.id, id, d.text, v); }}
-          onPlay={(id) => { const d = scene.dialogues.find((x) => x.id === id); if (!d) return; stopClips(); if (d.voiceUri) playClip(d.voiceUri, 1); else speak(d.text); }} />
+          onVoice={(id, v) => { const d = scene.dialogues.find((x) => x.id === id); if (d) genVoice(scene.id, id, d.text, v, d.objId); }}
+          onPlay={(id) => { const d = scene.dialogues.find((x) => x.id === id); if (!d) return; stopClips(); if (d.voiceUri) playClip(d.voiceUri, 1); else speak(d.text, cvOf(d.objId).pitch); }} />
       )}
       {sheet === "look" && selCast && (
         <LookSheet cast={selCast} onClose={() => setSheet(null)} onLook={(l: Look) => commit((m) => setLook(m, selCast.id, l))} onRename={(n) => commit((m) => renameCast(m, selCast.id, n))} />

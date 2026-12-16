@@ -40,5 +40,5 @@ export async function stopMusic(): Promise<void> {
   try { await sound?.stopAsync(); await sound?.unloadAsync(); } catch { /* ignore */ }
   sound = null; current = null;
 }
-export function speak(text: string) { try { Speech.stop(); Speech.speak(text, { language: "bn-BD", rate: 0.95 }); } catch { /* ignore */ } }
+export function speak(text: string, pitch = 1, rate = 0.95) { try { Speech.stop(); Speech.speak(text, { language: "bn-BD", rate, pitch: Math.min(2, Math.max(0.5, pitch)) }); } catch { /* ignore */ } }
 export function stopSpeech() { try { Speech.stop(); } catch { /* ignore */ } }
