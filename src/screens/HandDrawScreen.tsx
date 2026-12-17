@@ -26,7 +26,7 @@ export default function HandDrawScreen({ onBack }: { onBack: () => void }) {
 
   const plan: Plan | null = useMemo(() => (ex ? buildPlan(ex, st) : null), [ex, st]);
   const paper = useMemo(() => paperShapes(st.bg), [st.bg]);
-  const view = img ? (st.style === "bw" && img.bw ? img.bw : img) : null; // সাদা-কালো মোডে পেন্সিল-স্কেচ কপি দেখানো/আঁকা হয়
+  const view = img ? (st.style === "bw" && img.bw ? img.bw : st.style === "anime" && img.an ? img.an : img) : null; // সাদা-কালো মোডে পেন্সিল-স্কেচ কপি দেখানো/আঁকা হয়
   const shapes = useMemo(() => (plan && view ? [...paper, ...frameShapes(plan, t, { st, imgKey: view.key, imgW: view.w, imgH: view.h })] : paper), [plan, view, t, st, paper]);
 
   useEffect(() => { // চালানো: সত্যিকারের ঘড়ি ধরে (ফ্রেম ফেলে দিলেও গতি ঠিক থাকে)
@@ -80,7 +80,9 @@ export default function HandDrawScreen({ onBack }: { onBack: () => void }) {
         <View style={s.row}>
           <Chip on={st.style === "color"} label="🎨 রঙিন (রেখা + রঙ ভরা)" onPress={() => set("style", "color")} />
           <Chip on={st.style === "bw"} label="✏️ সাদা-কালো পেন্সিল" onPress={() => { set("style", "bw"); set("ink", "black"); }} />
+          <Chip on={st.style === "anime"} label="🎌 জাপানি অ্যানিমে ধাঁচ" onPress={() => set("style", "anime")} />
         </View>
+        {st.style === "anime" ? <Text style={{ color: img && !img.an ? C.danger : C.dim, fontSize: 12 }}>{img && !img.an ? "এই ছবির অ্যানিমে-ধাঁচের কপি বানানো যায়নি, তাই রঙিনই দেখানো হচ্ছে।" : "ছবির রং সমতল ধাপে ভাগ করে (সেল-শেডিং) গাঢ় রেখা-সহ আঁকা হয় — জাপানি অ্যানিমের মতো। এটা ছবি-ফিল্টার, এআই নয়; আসল অ্যানিমে-মান ছবির ওপর নির্ভর করে।"}</Text> : null}
         {st.style === "bw" ? <Text style={{ color: img && !img.bw ? C.danger : C.dim, fontSize: 12 }}>{img && !img.bw ? "এই ছবির পেন্সিল-স্কেচ বানানো যায়নি, তাই রঙিনই দেখানো হচ্ছে।" : "অ্যাপ আগে কালো রেখা আঁকবে, তারপর পেন্সিলের ছায়া-শেডিং ধীরে ধীরে ফুটবে। এটা ছবি-ফিল্টার (AI নয়), আসল শিল্পীর শেডিংয়ের সমান নয়।"}</Text> : null}
         <Text style={s.h}>মোড</Text>
         <View style={s.row}><Chip on={st.mode === "hand"} label="✋ হাত ও কলম সহ" onPress={() => set("mode", "hand")} /><Chip on={st.mode === "auto"} label="✨ অটোমেটিক (হাত ছাড়া)" onPress={() => set("mode", "auto")} /></View>

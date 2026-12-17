@@ -1,7 +1,7 @@
 // হ্যান্ড-ড্রয়িং ইঞ্জিনের টেস্ট: প্রকৃত ছবি (দাদু) থেকে রেখা বের করে সময়-পরিকল্পনা ও ফ্রেম যাচাই
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildPaint, DEFAULTS, DrawSettings, STAGE_H, STAGE_W, buildPlan, doneAt, extractStrokes, frameShapes, paperShapes, posAt, strokeLen } from "../src/lib/handDraw";
+import { celShade, buildPaint, DEFAULTS, DrawSettings, STAGE_H, STAGE_W, buildPlan, doneAt, extractStrokes, frameShapes, paperShapes, posAt, strokeLen } from "../src/lib/handDraw";
 
 const W = 197, H = 500, px = readFileSync(__dirname + "/fixtures/draw_dadu.rgba");
 const ex = extractStrokes(px, W, H, { maxSide: 360, detail: 0.8 });
@@ -107,3 +107,18 @@ console.log(`✅ হ্যান্ড-ড্রয়িং টেস্ট প
   assert.ok(mid.filter((s: any) => s.t === "path" || s.d).length >= 2, "আউটলাইন ও হ্যাচিং দুই আলাদা পথ");
   console.log("✅ draw: হ্যাচিং (সাদা-কালো মোডে যোগ, রঙিনে নয়)");
 })();
+
+// ---- জাপানি অ্যানিমে ধাঁচ (celShade) ----
+{
+  const W = 64, H = 48, px = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, left = x < W / 2; px[i] = left ? 210 + (y % 5) : 40; px[i + 1] = left ? 60 + (x % 4) : 90; px[i + 2] = left ? 50 : 200 - (y % 3); px[i + 3] = 255; }
+  const o = celShade(px, W, H, 5);
+  assert.equal(o.length, W * H * 4, "celShade: আকার");
+  assert.ok(o.every((v, i) => i % 4 !== 3 || v === 255), "celShade: স্বচ্ছতা নেই");
+  const at = (x: number, y: number) => { const i = (y * W + x) * 4; return [o[i], o[i + 1], o[i + 2]]; };
+  assert.ok(at(5, 5)[0] > at(5, 5)[2] + 60 && at(W - 5, 5)[2] > at(W - 5, 5)[0] + 60, "celShade: দুই রঙের কিনারা বজায়");
+  assert.ok(Math.abs(at(5, 5)[0] - at(10, 40)[0]) < 12, "celShade: একই অংশ সমতল");
+  const flat = new Uint8Array(16 * 16 * 4).fill(235), f = celShade(flat, 16, 16, 5);
+  assert.ok(f.every((v, i) => i % 4 === 3 ? v === 255 : Math.abs(v - 235) <= 1), "celShade: রঙহীন কাগজ মসৃণ থাকে");
+  console.log("✅ draw: অ্যানিমে সেল-শেড (কিনারা, সমতল রং, মসৃণ কাগজ)");
+}

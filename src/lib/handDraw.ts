@@ -210,7 +210,9 @@ export function celShade(rgba: Uint8Array | Uint8ClampedArray, W: number, H: num
   for (let i = 0; i < n; i++) {
     const L = 0.299 * r[i] + 0.587 * g[i] + 0.114 * b[i], Lq = Math.round((L / 255) * nb1) / nb1 * 255, k = (Lq + 6) / (L + 6);
     const m = (v: number) => Math.max(0, Math.min(255, Lq + (v * k - Lq) * 1.3));   // রং ১.৩× গাঢ়
-    out[i * 4] = m(r[i]); out[i * 4 + 1] = m(g[i]); out[i * 4 + 2] = m(b[i]); out[i * 4 + 3] = 255;
+    // রঙহীন অংশ (কাগজ/ধূসর/ছায়া) ধাপে না ভেঙে মসৃণ রাখি, নইলে ধীর গ্রেডিয়েন্টে কুৎসিত ছোপ পড়ে; রঙিন অংশেই সমতল ধাপ
+    const sat = Math.max(r[i], g[i], b[i]) - Math.min(r[i], g[i], b[i]), w = Math.max(0, Math.min(1, (sat - 18) / 40));
+    out[i * 4] = r[i] + (m(r[i]) - r[i]) * w; out[i * 4 + 1] = g[i] + (m(g[i]) - g[i]) * w; out[i * 4 + 2] = b[i] + (m(b[i]) - b[i]) * w; out[i * 4 + 3] = 255;
   }
   return out;
 }
