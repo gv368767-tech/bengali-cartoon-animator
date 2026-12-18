@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import { LETTERS, eventAt, renderAbc, timeline, totalSeconds } from "../src/song/abc";
+import { encodeWav, SR } from "../src/song/engine";
+const ev = timeline(), ls = ev.filter((e) => e.letter >= 0);
+assert.equal(LETTERS.length, 26); assert.equal(LETTERS.map((x) => x.l).join(""), "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+assert.equal(ls.map((e) => String.fromCharCode(65 + e.letter)).join(""), "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "২৬ অক্ষর ক্রমে");
+for (let i = 1; i < ev.length; i++) assert.ok(Math.abs(ev[i].t - (ev[i - 1].t + ev[i - 1].dur)) < 1e-9, "ফাঁক/ওভারল্যাপ নেই");
+assert.ok(totalSeconds() > 20 && totalSeconds() < 45);
+assert.equal(eventAt(0.1, ev), 0); assert.equal(eventAt(ev[7].t + 0.1, ev), 7); assert.equal(eventAt(totalSeconds() + 5, ev), -1);
+const pcm = renderAbc(); assert.ok(Math.abs(pcm.length / SR - totalSeconds()) < 0.01); let pk = 0, nan = 0; for (const x of pcm) { pk = Math.max(pk, Math.abs(x)); if (Number.isNaN(x)) nan++; } assert.ok(pk > 0.8 && pk <= 0.9 && nan === 0);
+assert.ok(encodeWav(pcm).length > 44 + pcm.length);
+console.log("✅ ABCD গান: ২৬ অক্ষর ক্রমে, সময় ঠিক, সুর তৈরি");
