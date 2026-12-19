@@ -65,6 +65,7 @@ jobs:
           AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
           $AAPT dump permissions "$APK" | tee perms.txt
           grep -q "android.permission.INTERNET" perms.txt
+          grep -q "android.permission.RECORD_AUDIO" perms.txt
           ! grep -E "ACCESS_NETWORK_STATE|SYSTEM_ALERT_WINDOW|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|READ_CONTACTS|READ_SMS|SEND_SMS|READ_PHONE_STATE|android.permission.CAMERA|READ_CALL_LOG|MANAGE_EXTERNAL_STORAGE" perms.txt
           $AAPT dump xmltree --file AndroidManifest.xml "$APK" | grep -i "allowBackup" | tee backup.txt
           grep -qE "allowBackup.*=(false|\(type 0x12\)0x0)" backup.txt

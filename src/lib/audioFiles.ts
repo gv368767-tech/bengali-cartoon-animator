@@ -4,6 +4,10 @@ import * as FileSystem from "expo-file-system";
 import StudioExport from "../../modules/studio-export";
 import { ENV_FPS, hasEnvelope, setEnvelope } from "./envelope";
 import type { Movie } from "./scene";
+import { encodeWav } from "../song/engine";
+import { fromBase64, toBase64 } from "../song/b64";
+import { parseWav } from "../song/speech";
+import { shapeVoice } from "../song/voiceFx";
 
 const DIR = (FileSystem.documentDirectory ?? "") + "audio/";
 const stamp = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -44,6 +48,23 @@ export async function makeVoice(text: string, rate = 0.95, pitch = 1, variant = 
     if (m.includes("tts_init_failed")) throw new Error("ফোনের ভয়েস ইঞ্জিন চালু করা যায়নি।");
     throw new Error("ভয়েস তৈরি হয়নি: " + m);
   }
+}
+
+/** নিজের রেকর্ড করা কণ্ঠ (m4a) → ছাঁটা, সুর-বদল করা WAV; ঠোঁট নড়ার আওয়াজ-রেখাও হিসাব হয় */
+export async function voiceFromRecording(recUri: string, pitch: number): Promise<{ uri: string; dur: number }> {
+  if (!StudioExport) throw new Error("কণ্ঠ প্রক্রিয়া শুধু ইনস্টল করা APK-তে কাজ করে");
+  await ensure();
+  const tmp = DIR + "rec_" + stamp() + ".wav", dest = DIR + "myvoice_" + stamp() + ".wav";
+  try {
+    const n = await StudioExport.decodeToWav(strip(recUri), strip(tmp), 22050);
+    if (!n || (n as any).samples < 2000) throw new Error("রেকর্ডিং খুব ছোট বা পড়া যায়নি।");
+    const w = parseWav(fromBase64(await FileSystem.readAsStringAsync(tmp, { encoding: FileSystem.EncodingType.Base64 })));
+    const y = shapeVoice(w.pcm, pitch, w.sr);
+    await FileSystem.writeAsStringAsync(dest, toBase64(encodeWav(y, w.sr)), { encoding: FileSystem.EncodingType.Base64 });
+    const info = await StudioExport.analyzeAudio(strip(dest), ENV_FPS); setEnvelope(dest, info.envelope);
+    return { uri: dest, dur: Math.max(0.5, Math.round(info.durationMs / 100) / 10) };
+  } catch (e) { await FileSystem.deleteAsync(dest, { idempotent: true }); throw e; }
+  finally { await FileSystem.deleteAsync(tmp, { idempotent: true }).catch(() => {}); await FileSystem.deleteAsync(recUri, { idempotent: true }).catch(() => {}); }
 }
 
 /** প্রজেক্ট খোলার সময়: ভয়েস ফাইলগুলোর আওয়াজের ওঠানামা আবার হিসাব (ঠোঁট নড়ার জন্য) */

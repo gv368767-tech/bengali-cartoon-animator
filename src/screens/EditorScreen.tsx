@@ -15,7 +15,8 @@ import {
 import { saveMovie } from "../lib/storage";
 import { charVoice } from "../lib/charVoice";
 import { pauseMusic, playClip, playMusic, speak, stopClips, stopMusic, stopSpeech } from "../lib/audio";
-import { ensureEnvelopes, makeVoice, pickAudio } from "../lib/audioFiles";
+import { ensureEnvelopes, makeVoice, pickAudio, voiceFromRecording } from "../lib/audioFiles";
+import { cancelRecording, startRecording, stopRecording } from "../lib/voiceRec";
 import { exportAvailable, exportMovie, Quality, saveToGallery } from "../lib/exporter";
 import { ACTION_BN, C } from "../lib/theme";
 import { DEFAULT_VIEW, isDefaultView, panStep, zoomStep } from "../lib/bgZoom";
@@ -186,6 +187,7 @@ export default function EditorScreen({ initial, onBack }: { initial: Movie; onBa
 
   // ---- সংলাপ ভয়েস / অডিও ----
   const [busy, setBusy] = useState("");
+  const [recOn, setRecOn] = useState(false);
   const withBusy = async (msg: string, fn: () => Promise<void>) => {
     setBusy(msg);
     try { await fn(); } catch (e: any) { Alert.alert("ত্রুটি", String(e?.message ?? e)); } finally { setBusy(""); }
@@ -204,6 +206,14 @@ export default function EditorScreen({ initial, onBack }: { initial: Movie; onBa
     commit((m) => updateScene(m, sid, (sc) => addDialogue(sc, oid, tt, tx, id)));
     if (gen) genVoice(sid, id, tx, v, oid); else speak(tx, cvOf(oid).pitch);
   };
+  const recStart = async () => { try { await startRecording(); setRecOn(true); } catch (e: any) { Alert.alert("রেকর্ড শুরু হয়নি", String(e?.message ?? e)); } };
+  const recStop = (text: string, shift: number) => withBusy("আপনার কণ্ঠ প্রক্রিয়া হচ্ছে…", async () => {
+    setRecOn(false);
+    const uri = await stopRecording(); if (!selObj) return;
+    const r = await voiceFromRecording(uri, shift);
+    const id = Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4), sid = scene.id, oid = selObj.id, tt = t, tx = text.trim() || "🎤";
+    commit((m) => updateScene(m, sid, (sc) => updateDialogue(addDialogue(sc, oid, tt, tx, id), id, { voiceUri: r.uri, dur: r.dur })));
+  });
   const addAudioClip = (kind: "sfx" | "voice") => withBusy("অডিও ফাইল পড়া হচ্ছে…", async () => {
     const a = await pickAudio(); if (!a) return;
     const sid = scene.id, tt = t, objId = kind === "voice" ? selObj?.id : undefined;
@@ -343,7 +353,7 @@ export default function EditorScreen({ initial, onBack }: { initial: Movie; onBa
         />
       )}
       {sheet === "dialogue" && selObj && (
-        <DialogueSheet movie={movie} scene={scene} objId={selObj.id} voiceLabel={cvOf(selObj.id).label} t={t} busy={busy} onClose={() => setSheet(null)}
+        <DialogueSheet movie={movie} scene={scene} objId={selObj.id} voiceLabel={cvOf(selObj.id).label} t={t} busy={busy} recOn={recOn} onRecStart={recStart} onRecStop={recStop} onClose={() => { if (recOn) { cancelRecording(); setRecOn(false); } setSheet(null); }}
           onAdd={addDlg}
           onRemove={(id) => commit((m) => updateScene(m, scene.id, (sc) => removeDialogue(sc, id)))}
           onUpdate={(id, patch) => commit((m) => updateScene(m, scene.id, (sc) => updateDialogue(sc, id, patch)))}

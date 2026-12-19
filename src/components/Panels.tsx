@@ -56,8 +56,8 @@ export const LibraryPanel = React.memo(LibraryPanelImpl); // প্লে চল
 
 // ---------- সংলাপ (লেখা → ভয়েস ফাইল, সম্পাদনা, সময়) ----------
 export type VoiceOpt = { rate: number; pitch: number };
-export function DialogueSheet({ movie, scene, objId, voiceLabel, t, busy, onAdd, onRemove, onUpdate, onVoice, onPlay, onClose }: {
-  movie: Movie; scene: Scene; objId: string; voiceLabel?: string; t: number; busy: string;
+export function DialogueSheet({ movie, scene, objId, voiceLabel, t, busy, recOn, onRecStart, onRecStop, onAdd, onRemove, onUpdate, onVoice, onPlay, onClose }: {
+  movie: Movie; scene: Scene; objId: string; voiceLabel?: string; t: number; busy: string; recOn: boolean; onRecStart: () => void; onRecStop: (text: string, shift: number) => void;
   onAdd: (text: string, gen: boolean, v: VoiceOpt) => void; onRemove: (id: string) => void;
   onUpdate: (id: string, patch: Partial<import("../lib/scene").Dialogue>) => void; onVoice: (id: string, v: VoiceOpt) => void; onPlay: (id: string) => void; onClose: () => void;
 }) {
@@ -65,6 +65,7 @@ export function DialogueSheet({ movie, scene, objId, voiceLabel, t, busy, onAdd,
   const [edit, setEdit] = useState<string | null>(null);
   const [rate, setRate] = useState(0.95);
   const [pitch, setPitch] = useState(1);
+  const [shift, setShift] = useState(1);
   const v: VoiceOpt = { rate, pitch };
   const nameOf = (id: string) => { const o = scene.objects.find((x) => x.id === id); const cm = o?.castId ? movie.cast.find((c) => c.id === o.castId) : undefined; return cm?.name ?? (o ? getAsset(o.assetId)?.name : "") ?? ""; };
   const ok = !!text.trim() && !busy;
@@ -88,6 +89,14 @@ export function DialogueSheet({ movie, scene, objId, voiceLabel, t, busy, onAdd,
         ) : (<>
           <TouchableOpacity style={[s.btn, !ok && { opacity: 0.4 }]} disabled={!ok} onPress={() => { onAdd(text, false, v); setText(""); }}><Text style={s.btnTxt}>＋ সংলাপ যোগ (ফোনের ভয়েস, ঠোঁট নড়বে)</Text></TouchableOpacity>
           <TouchableOpacity style={[s.btn, { backgroundColor: C.teal }, !ok && { opacity: 0.4 }]} disabled={!ok} onPress={() => { onAdd(text, true, v); setText(""); }}><Text style={s.btnTxt}>🎙 যোগ + ভয়েস অডিও ফাইল বানান</Text></TouchableOpacity>
+          <Text style={[s.sub, { marginTop: 12 }]}>🎤 নিজের কণ্ঠে সংলাপ (মাইকে বলুন, অ্যাপ সুর বদলে চরিত্রের কণ্ঠ বানাবে)</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 4 }}>
+            <Text style={s.sub}>কণ্ঠ বদল </Text>
+            <Opt label="নিজের কণ্ঠ" on={shift === 1} f={() => setShift(1)} /><Opt label="ভারী (দাদু)" on={shift === 0.8} f={() => setShift(0.8)} /><Opt label="সরু (ছেলে/মেয়ে)" on={shift === 1.25} f={() => setShift(1.25)} /><Opt label="খুব সরু (শিশু)" on={shift === 1.5} f={() => setShift(1.5)} />
+          </View>
+          {recOn
+            ? <TouchableOpacity style={[s.btn, { backgroundColor: C.danger }]} onPress={() => { onRecStop(text, shift); setText(""); }}><Text style={s.btnTxt}>⏹ থামান ও সংলাপে যোগ করুন (🔴 রেকর্ড চলছে…)</Text></TouchableOpacity>
+            : <TouchableOpacity style={[s.btn, { backgroundColor: C.panel2 }, !!busy && { opacity: 0.4 }]} disabled={!!busy} onPress={onRecStart}><Text style={[s.btnTxt, { color: C.text }]}>🎤 রেকর্ড শুরু করুন</Text></TouchableOpacity>}
         </>)}
         {!!busy && <Text style={{ color: C.accent, marginTop: 8 }}>⏳ {busy}</Text>}
         <Text style={[s.sub, { marginTop: 10 }]}>এই দৃশ্যের সংলাপ</Text>
